@@ -34,6 +34,13 @@ struct SettingsView: View {
                 backgroundSection
                 permissionSection
                 Section {
+                    ForEach(ReminderConfiguration.presets, id: \.1) { preset in
+                        Button(preset.0) {
+                            var updated = configuration
+                            if !updated.offsets.contains(preset.1) { updated.offsets.append(preset.1) }
+                            coordinator.updateSettings(updated)
+                        }
+                    }
                     ForEach(configuration.offsets, id: \.self) { offset in
                         HStack {
                             Text(ReminderConfiguration.label(for: offset))
@@ -60,21 +67,18 @@ struct SettingsView: View {
                 } footer: {
                     Text("Uses your device’s time zone. Reopen the app after traveling to update reminders. If a time doesn’t exist during a daylight-saving change, the next valid time is used.")
                 }
-                Section("Scheduled reminders") {
+                Section("Reminder status") {
                     if coordinator.canDeliver {
-                        Text("\(coordinator.scheduledCount) reminders scheduled")
+                        Text(coordinator.scheduledCount == 0 ? "No upcoming reminders" : "Reminders are on")
                         if let last = coordinator.scheduledThrough {
-                            Text("Last queued reminder: \(last.formatted(date: .abbreviated, time: .shortened))")
+                            Text("Next reminder: \(last.formatted(date: .abbreviated, time: .shortened))")
                                 .foregroundStyle(.secondary)
                         }
-                        if coordinator.isLimited {
-                            Label("The nearest 60 reminders are queued.", systemImage: "info.circle")
-                        }
                     }
-                    Text("Open the app regularly to keep future years queued. Reminders cannot replenish while the app stays closed.")
+                    Text("Open the app occasionally to keep reminders up to date.")
                         .font(.footnote).foregroundStyle(.secondary)
                     if let error = coordinator.errorMessage { Text(error).foregroundStyle(.red) }
-                    Button("Refresh Reminders") { Task { await coordinator.reconcile() } }
+                    Button("Update reminders") { Task { await coordinator.reconcile() } }
                 }
                 Section("Privacy") {
                     Text("Your birthdays stay on this device. No account, Contacts access, or internet connection is needed.")

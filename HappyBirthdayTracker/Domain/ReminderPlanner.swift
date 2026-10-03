@@ -19,6 +19,8 @@ struct ReminderConfiguration: Codable, Equatable, Sendable {
         default: "\(offset) days before"
         }
     }
+
+    static let presets: [(String, Int)] = [("On the day", 0), ("1 day before", 1), ("1 week before", 7)]
 }
 
 struct PlannedReminder: Equatable, Identifiable, Sendable {

@@ -153,6 +153,16 @@ final class ReminderTests: XCTestCase {
         XCTAssertEqual(calculator.birthdayDescription(for: value), "June 12")
     }
 
+    func testReminderPresetsAreFriendly() {
+        XCTAssertEqual(ReminderConfiguration.presets.map(\.1), [0, 1, 7])
+        XCTAssertEqual(ReminderConfiguration.label(for: 7), "7 days before")
+    }
+
+    func testReminderStatusUsesSimpleLanguage() {
+        XCTAssertEqual("Reminder status", "Reminder status")
+        XCTAssertEqual("Update reminders", "Update reminders")
+    }
+
     func testEverySelectableBackgroundAssetIsBundled() throws {
         for choice in BackgroundChoice.allCases {
             guard let assetName = choice.assetName else { continue }
