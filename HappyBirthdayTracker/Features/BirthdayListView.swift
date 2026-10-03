@@ -124,12 +124,15 @@ private struct BirthdayRow: View {
     var body: some View {
         let calculator = BirthdayCalculator()
         let occurrence = calculator.nextOccurrence(for: value, from: referenceDate)
-        VStack(alignment: .leading, spacing: 6) {
-            Text(value.name).font(.headline).foregroundStyle(.primary)
-            Text(calculator.birthdayDescription(for: value)).font(.subheadline).foregroundStyle(.secondary)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { timing(occurrence); age(occurrence) }
-                VStack(alignment: .leading, spacing: 4) { timing(occurrence); age(occurrence) }
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(value.name).font(.headline).foregroundStyle(.primary)
+                Text(calculator.birthdayDescription(for: value)).font(.subheadline).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 3) {
+                timing(occurrence)
+                age(occurrence)
             }.font(.subheadline)
         }
         .padding(.vertical, 6)

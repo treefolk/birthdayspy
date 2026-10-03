@@ -135,6 +135,11 @@ final class ReminderTests: XCTestCase {
         XCTAssertEqual(client.permissionRequests, 1)
     }
 
+    func testBirthdayRowsExposeCompactCountdownCopy() {
+        let occurrence = BirthdayOccurrence(date: .now, daysAway: 89, turningAge: nil)
+        XCTAssertEqual(occurrence.relativeDescription, "In 89 days")
+    }
+
     func testEverySelectableBackgroundAssetIsBundled() throws {
         for choice in BackgroundChoice.allCases {
             guard let assetName = choice.assetName else { continue }
