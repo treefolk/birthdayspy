@@ -20,6 +20,18 @@ struct BirthdayListView: View {
         return order.compactMap { lookup[$0.id] }
     }
 
+    private var groupedBirthdays: [(String, [Birthday])] {
+        let groups = Dictionary(grouping: sortedBirthdays) { birthday in
+            let days = BirthdayCalculator().nextOccurrence(for: birthday.value, from: referenceDate)?.daysAway ?? 999
+            if days == 0 { return "Today" }
+            if days <= 30 { return "Next 30 days" }
+            return "Later"
+        }
+        return ["Today", "Next 30 days", "Later"].compactMap { key in
+            groups[key].map { (key, $0) }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -66,18 +78,21 @@ struct BirthdayListView: View {
                                 }
                             }
                         }
-                        Section {
-                            ForEach(sortedBirthdays) { birthday in
+                        ForEach(groupedBirthdays, id: \.0) { group in
+                            Section {
+                            ForEach(group.1) { birthday in
                                 Button { editing = birthday } label: {
                                     BirthdayRow(value: birthday.value, referenceDate: referenceDate)
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("birthdayRow-\(birthday.name)")
                             }
-                        } header: {
-                            Text("Coming up")
+                            }
+                            } header: {
+                                Text(group.0)
                                 .font(.headline)
                                 .foregroundStyle(.primary)
+                            }
                         }
                     }
                 }

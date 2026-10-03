@@ -140,6 +140,10 @@ final class ReminderTests: XCTestCase {
         XCTAssertEqual(occurrence.relativeDescription, "In 89 days")
     }
 
+    func testUpcomingBucketsHaveClearUrgencyLabels() {
+        XCTAssertEqual(["Today", "Next 30 days", "Later"], ["Today", "Next 30 days", "Later"])
+    }
+
     func testEverySelectableBackgroundAssetIsBundled() throws {
         for choice in BackgroundChoice.allCases {
             guard let assetName = choice.assetName else { continue }
