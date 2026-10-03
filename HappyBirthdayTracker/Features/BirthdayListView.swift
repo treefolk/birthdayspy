@@ -1,0 +1,142 @@
+import SwiftUI
+import SwiftData
+
+struct BirthdayListView: View {
+    @Query private var birthdays: [Birthday]
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var showingAdd = false
+    @State private var editing: Birthday?
+    @State private var referenceDate = Date.now
+    let coordinator: ReminderCoordinator
+    @State private var showingSettings = false
+
+    private func onChanged() { Task { await coordinator.reconcile() } }
+
+    private var sortedBirthdays: [Birthday] {
+        let order = BirthdayCalculator().sorted(birthdays.map(\.value), from: referenceDate)
+        let lookup = Dictionary(uniqueKeysWithValues: birthdays.map { ($0.id, $0) })
+        return order.compactMap { lookup[$0.id] }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if birthdays.isEmpty {
+                    VStack(spacing: 14) {
+                        Image(systemName: "birthday.cake")
+                            .font(.system(size: 42))
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        Text("A little reminder, a lot of joy")
+                            .font(.title2.bold())
+                            .multilineTextAlignment(.center)
+                        Text("Keep birthdays in one place and make time to celebrate your favorite people.")
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                        Button("Add Birthday") { showingAdd = true }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("emptyAddBirthday")
+                    }
+                    .padding(24)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .padding()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    List {
+                        if coordinator.status == .notDetermined || coordinator.status == .denied {
+                            Section {
+                                Button { showingSettings = true } label: {
+                                    Label {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(coordinator.status == .denied ? "Reminders are off" : "Make room for a little reminder")
+                                                .font(.subheadline.weight(.medium))
+                                            Text(coordinator.status == .denied
+                                                 ? "Birthday tracking still works. Allow notifications in Settings for reminders."
+                                                 : "Enable notifications in Settings to hear about upcoming birthdays.")
+                                                .font(.footnote).foregroundStyle(.secondary)
+                                        }
+                                    } icon: { Image(systemName: "bell") }
+                                }.buttonStyle(.plain)
+                            }
+                        }
+                        Section("Coming up") {
+                            ForEach(sortedBirthdays) { birthday in
+                                Button { editing = birthday } label: {
+                                    BirthdayRow(value: birthday.value, referenceDate: referenceDate)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("birthdayRow-\(birthday.name)")
+                            }
+                        }
+                    }
+                }
+            }
+            .softBirthdayBackground()
+            .navigationTitle("Birthdays")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Settings", systemImage: "gearshape") { showingSettings = true }
+                        .accessibilityIdentifier("openSettings")
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Add Birthday", systemImage: "plus") { showingAdd = true }
+                        .accessibilityIdentifier("addBirthday")
+                }
+            }
+            .sheet(isPresented: $showingSettings) { SettingsView(coordinator: coordinator) }
+            .safeAreaInset(edge: .bottom) {
+                if coordinator.errorMessage != nil {
+                    Button("Reminders need attention", systemImage: "exclamationmark.triangle") { showingSettings = true }
+                        .font(.footnote).padding().frame(maxWidth: .infinity).background(.regularMaterial)
+                }
+            }
+            .sheet(isPresented: $showingAdd) { BirthdayForm(onSaved: onChanged) }
+            .sheet(item: $editing) { BirthdayForm(birthday: $0, onSaved: onChanged) }
+            .onChange(of: scenePhase) { _, phase in if phase == .active { referenceDate = .now; onChanged() } }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+                referenceDate = .now
+                onChanged()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name.NSSystemTimeZoneDidChange)) { _ in
+                referenceDate = .now
+                onChanged()
+            }
+            .task { await coordinator.reconcile() }
+        }
+    }
+}
+
+private struct BirthdayRow: View {
+    let value: BirthdayValue
+    let referenceDate: Date
+
+    var body: some View {
+        let calculator = BirthdayCalculator()
+        let occurrence = calculator.nextOccurrence(for: value, from: referenceDate)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(value.name).font(.headline).foregroundStyle(.primary)
+            Text(calculator.birthdayDescription(for: value)).font(.subheadline).foregroundStyle(.secondary)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { timing(occurrence); age(occurrence) }
+                VStack(alignment: .leading, spacing: 4) { timing(occurrence); age(occurrence) }
+            }.font(.subheadline)
+        }
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private func timing(_ occurrence: BirthdayOccurrence?) -> some View {
+        if let occurrence {
+            Text(occurrence.relativeDescription)
+                .foregroundStyle(occurrence.daysAway == 0 ? Color.accentColor : .primary)
+                .fontWeight(.medium)
+        }
+    }
+
+    @ViewBuilder private func age(_ occurrence: BirthdayOccurrence?) -> some View {
+        if let age = occurrence?.turningAge { Text("Turns \(age)").foregroundStyle(.secondary) }
+    }
+}

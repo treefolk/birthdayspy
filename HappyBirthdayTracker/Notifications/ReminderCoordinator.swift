@@ -1,0 +1,86 @@
+import Foundation
+import SwiftData
+import UserNotifications
+import Observation
+
+@MainActor @Observable
+final class ReminderCoordinator {
+    let settings: ReminderSettings
+    private let context: ModelContext
+    private let client: any NotificationClient
+    private let disabled: Bool
+    private var running = false
+    private var needsReconciliation = false
+    private(set) var status: UNAuthorizationStatus = .notDetermined
+    private(set) var scheduledCount = 0
+    private(set) var scheduledThrough: Date?
+    private(set) var isLimited = false
+    private(set) var errorMessage: String?
+    private(set) var isRequestingPermission = false
+    #if DEBUG
+    private(set) var previewMessage: String?
+    #endif
+
+    init(context: ModelContext, settings: ReminderSettings, client: any NotificationClient = SystemNotificationClient(), disabled: Bool = false) {
+        self.context = context
+        self.settings = settings
+        self.client = client
+        self.disabled = disabled
+    }
+
+    var canDeliver: Bool { [.authorized, .provisional, .ephemeral].contains(status) }
+
+    /// Serializes replacement of pending requests. Changes during an await trigger a fresh pass.
+    func reconcile() async {
+        guard !disabled else { return }
+        needsReconciliation = true
+        guard !running else { return }
+        running = true
+        defer { running = false }
+        while needsReconciliation {
+            needsReconciliation = false
+            do {
+                status = await client.authorizationStatus()
+                let birthdays = try context.fetch(FetchDescriptor<Birthday>()).map(\.value)
+                let plan = try await NotificationService(client: client).reconcile(
+                    birthdays: birthdays, configuration: settings.configuration, now: .now)
+                scheduledCount = plan.reminders.count
+                scheduledThrough = plan.reminders.last?.fireDate
+                isLimited = plan.isLimited
+                errorMessage = nil
+            } catch {
+                scheduledCount = 0
+                scheduledThrough = nil
+                errorMessage = "Couldn’t update reminders. Your birthdays are saved. Please retry. \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func updateSettings(_ configuration: ReminderConfiguration) {
+        settings.update(configuration)
+        Task { await reconcile() }
+    }
+
+    func enableReminders() async {
+        guard !disabled, !isRequestingPermission else { return }
+        isRequestingPermission = true
+        defer { isRequestingPermission = false }
+        do {
+            status = await client.authorizationStatus()
+            if status == .notDetermined { _ = try await client.requestPermission() }
+            await reconcile()
+        } catch { errorMessage = "Couldn’t request notification access. \(error.localizedDescription)" }
+    }
+
+    #if DEBUG
+    func sendPreview() async {
+        guard !disabled, let system = client as? SystemNotificationClient else { return }
+        do {
+            status = await client.authorizationStatus()
+            guard canDeliver else { previewMessage = "Enable reminders first."; return }
+            try await system.sendPreview()
+            previewMessage = "Scheduled for 10 seconds from now. Put the app in the background to see the notification."
+        } catch { previewMessage = "Preview failed: \(error.localizedDescription)" }
+    }
+    #endif
+}

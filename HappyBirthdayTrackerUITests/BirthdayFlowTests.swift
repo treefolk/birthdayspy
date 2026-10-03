@@ -1,0 +1,81 @@
+import XCTest
+
+final class BirthdayFlowTests: XCTestCase {
+    @MainActor
+    func testAddEditDeleteBirthday() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing"]
+        app.launch()
+        XCTAssertTrue(app.buttons["emptyAddBirthday"].waitForExistence(timeout: 15))
+        app.buttons["emptyAddBirthday"].tap()
+        let name = app.textFields["birthdayName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Anna")
+        app.buttons["saveBirthday"].tap()
+        let row = app.buttons["birthdayRow-Anna"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + "Anne")
+        app.buttons["saveBirthday"].tap()
+        let edited = app.buttons["birthdayRow-Anne"]
+        XCTAssertTrue(edited.waitForExistence(timeout: 5))
+        edited.tap()
+        app.buttons["deleteBirthday"].tap()
+        app.sheets.buttons["Delete Birthday"].tap()
+        XCTAssertTrue(app.buttons["emptyAddBirthday"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testChangeReminderSettings() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing"]
+        app.launch()
+        XCTAssertTrue(app.buttons["openSettings"].waitForExistence(timeout: 15))
+        app.buttons["openSettings"].tap()
+        XCTAssertTrue(app.buttons["removeOffset-7"].waitForExistence(timeout: 5))
+        app.buttons["removeOffset-7"].tap()
+        XCTAssertFalse(app.buttons["removeOffset-7"].exists)
+        app.buttons["addReminder"].tap()
+        let days = app.textFields["reminderDays"]
+        XCTAssertTrue(days.waitForExistence(timeout: 5))
+        days.tap()
+        days.typeText("3")
+        app.buttons["saveReminder"].tap()
+        XCTAssertTrue(app.buttons["removeOffset-3"].waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
+        app.buttons["openSettings"].tap()
+        XCTAssertTrue(app.buttons["removeOffset-3"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["removeOffset-7"].exists)
+    }
+
+    @MainActor
+    func testChangeBackground() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing"]
+        app.launch()
+        XCTAssertTrue(app.buttons["openSettings"].waitForExistence(timeout: 15))
+        app.buttons["openSettings"].tap()
+        XCTAssertTrue(app.buttons["chooseBackground"].waitForExistence(timeout: 5))
+        app.buttons["chooseBackground"].tap()
+
+        let gallery = app.scrollViews["backgroundGallery"]
+        XCTAssertTrue(gallery.waitForExistence(timeout: 5))
+        let handpan = app.buttons["background-handpan"]
+        XCTAssertTrue(handpan.waitForExistence(timeout: 5))
+        for _ in 0..<6 where !handpan.isHittable { gallery.swipeUp() }
+        XCTAssertTrue(handpan.isHittable)
+        handpan.tap()
+        XCTAssertEqual(handpan.value as? String, "Selected")
+
+        app.navigationBars["Background"].buttons["Settings"].tap()
+        XCTAssertTrue(app.staticTexts["Handpan"].waitForExistence(timeout: 5))
+
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["openSettings"].waitForExistence(timeout: 5))
+        app.buttons["openSettings"].tap()
+        XCTAssertTrue(app.staticTexts["Handpan"].waitForExistence(timeout: 5))
+    }
+}

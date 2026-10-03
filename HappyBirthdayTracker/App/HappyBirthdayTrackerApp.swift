@@ -1,0 +1,54 @@
+import SwiftUI
+import SwiftData
+
+@main
+struct HappyBirthdayTrackerApp: App {
+    @State private var container: ModelContainer?
+    @State private var coordinator: ReminderCoordinator?
+    @State private var backgroundSettings: BackgroundSettings?
+    @State private var startupError: String?
+
+    var body: some Scene {
+        WindowGroup {
+            Group {
+                if let container, let coordinator, let backgroundSettings {
+                    BirthdayListView(coordinator: coordinator)
+                        .modelContainer(container)
+                        .environment(backgroundSettings)
+                } else if let startupError {
+                    ContentUnavailableView {
+                        Label("Couldn’t open birthdays", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text("Your stored data has not been erased. \(startupError)")
+                    } actions: { Button("Try Again", action: openStore) }
+                } else {
+                    ProgressView("Opening birthdays…").task { openStore() }
+                }
+            }
+            .tint(.indigo)
+        }
+    }
+
+    private func openStore() {
+        do {
+            var inMemory = false
+            #if DEBUG
+            inMemory = ProcessInfo.processInfo.arguments.contains("--ui-testing")
+            #endif
+            let configuration = ModelConfiguration(isStoredInMemoryOnly: inMemory, cloudKitDatabase: .none)
+            let store = try ModelContainer(for: Birthday.self, configurations: configuration)
+            store.mainContext.autosaveEnabled = false
+            var defaults = UserDefaults.standard
+            #if DEBUG
+            if inMemory, let isolated = UserDefaults(suiteName: "HappyBirthdayTracker.UITests") {
+                isolated.removePersistentDomain(forName: "HappyBirthdayTracker.UITests")
+                defaults = isolated
+            }
+            #endif
+            coordinator = ReminderCoordinator(context: store.mainContext, settings: ReminderSettings(defaults: defaults), disabled: inMemory)
+            backgroundSettings = BackgroundSettings(defaults: defaults)
+            container = store
+            startupError = nil
+        } catch { startupError = error.localizedDescription }
+    }
+}

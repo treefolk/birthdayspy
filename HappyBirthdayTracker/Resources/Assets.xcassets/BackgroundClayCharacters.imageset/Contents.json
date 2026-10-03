@@ -1,0 +1,13 @@
+{
+  "images" : [
+    {
+      "filename" : "background-clay-characters.jpg",
+      "idiom" : "universal",
+      "scale" : "1x"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

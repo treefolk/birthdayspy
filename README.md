@@ -1,0 +1,132 @@
+# Happy Birthday Tracker
+
+A small native iPhone and iPad app for keeping birthdays and receiving local reminders. All app data is stored on the device. No accounts, network APIs, analytics, advertising, or third-party dependencies.
+
+## Requirements
+
+- Xcode 16.2 or later with an iOS simulator runtime.
+- A macOS version supported by your Xcode installation (Xcode 16.2 supports Sonoma 14.5 and later).
+- iOS 18 or later on devices.
+- A newer toolchain meeting Apple's current submission requirements is needed for App Store distribution; Xcode 16.2 is suitable for local development.
+
+## Architecture and date policy
+
+- `HappyBirthdayTracker/App`: app entry point and app lifecycle.
+- `Domain`: Foundation-only birthday validation, next occurrence, upcoming age, ordering, and reminder planning.
+- `Persistence`: SwiftData `Birthday` with UUID, name, day, month, and optional year. Calculated ages are never stored.
+- `Features`: native SwiftUI birthday list, form, and settings.
+- `Notifications`: local settings and notification reconciliation.
+- `HappyBirthdayTrackerTests`: deterministic business and persistence tests.
+- `HappyBirthdayTrackerUITests`: focused user journeys using isolated test storage.
+
+The Settings screen includes a background gallery with the original adaptive gradient and twelve illustrated designs. The selection is stored locally and applied to the list, forms, and settings. Bundled copies are JPEG-optimized while the original generated PNG files remain in `Backgrounds/` for future design work.
+
+Birthdays use the Gregorian calendar and current device time zone, even if the device uses another display calendar. February 29 is observed on February 28 in non-leap years. The original month/day remains stored and displayed. “Turns N” refers to the next birthday, including today. Unknown birth years produce no age label. Future birth dates are rejected.
+
+## Running locally
+
+1. Clone your repository (`git clone <your-repository-url>`) and enter its directory.
+2. Open `HappyBirthdayTracker.xcodeproj` in Xcode.
+3. Choose the **HappyBirthdayTracker** scheme and an available iPhone simulator.
+4. Choose **Product → Build** (⌘B).
+5. Choose **Product → Run** (⌘R).
+
+If command-line tools point to an older installation, run:
+
+```sh
+sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer
+sudo xcodebuild -runFirstLaunch
+xcodebuild -version
+xcrun simctl list devices available
+```
+
+Install an iOS runtime in Xcode Settings → Components if no iPhone simulator is available.
+
+## Running on an iPhone
+
+1. Connect and trust your iPhone. Enable Developer Mode on the phone if Xcode requests it.
+2. Add your Apple Account in Xcode Settings → Accounts.
+3. Select the app target → Signing & Capabilities, keep automatic signing enabled, and select your development team.
+4. Replace `com.example.HappyBirthdayTracker` with a unique reverse-DNS bundle identifier you control.
+5. Select the connected iPhone as the run destination and press ⌘R.
+
+No signing credentials or team identifiers are committed. A personal team can be used for local testing, subject to Apple's provisioning restrictions. Device debugging support depends on the Xcode and iOS versions; update your toolchain if necessary.
+
+## Running tests
+
+In Xcode, choose the HappyBirthdayTracker scheme and an iPhone simulator. **Product → Test** (⌘U) runs all tests. In the Test navigator (⌘6), use the play button beside `HappyBirthdayTrackerTests` or `HappyBirthdayTrackerUITests` to run only that suite.
+
+From the repository directory:
+
+```sh
+# Replace the destination name if needed; list choices with xcrun simctl list devices available.
+xcodebuild test -project HappyBirthdayTracker.xcodeproj \
+  -scheme HappyBirthdayTracker \
+  -destination 'platform=iOS Simulator,name=iPhone 16 Pro' \
+  -parallel-testing-enabled NO
+
+# Unit and persistence tests only
+xcodebuild test -project HappyBirthdayTracker.xcodeproj \
+  -scheme HappyBirthdayTracker \
+  -destination 'platform=iOS Simulator,name=iPhone 16 Pro' \
+  -only-testing:HappyBirthdayTrackerTests -parallel-testing-enabled NO
+
+# UI tests only
+xcodebuild test -project HappyBirthdayTracker.xcodeproj \
+  -scheme HappyBirthdayTracker \
+  -destination 'platform=iOS Simulator,name=iPhone 16 Pro' \
+  -only-testing:HappyBirthdayTrackerUITests -parallel-testing-enabled NO
+```
+
+Tests use fixed reference dates rather than the system clock for business logic. Simulator tests require access to CoreSimulator and may need to run outside a restrictive shell sandbox.
+
+## Reminders and permissions
+
+Open **Settings → Enable Reminders** to request notification access. The app asks only after this action. If access is denied, birthdays remain usable and Settings offers a link to iOS Settings. You can configure any unique whole-day offsets from 0 through 365 and one shared time; defaults are 7 and 1 days before, at 09:00. Removing every offset disables reminders.
+
+The planner considers birthdays in the current and following two calendar years, selects the nearest **60** future reminders globally, and submits one-time calendar triggers. This avoids incorrect leap-day recurrence, stale ages, and overrunning the notification budget. Request IDs contain the birthday UUID, occurrence year, and offset. Every save, delete, setting change, app activation, and significant clock/time-zone change reconciles the queue. Reconciliation is serialized so overlapping changes cannot leave an older queue installed last.
+
+**Open the app regularly to replenish reminders.** iOS does not run the app automatically when a local reminder fires. With many birthdays or offsets, the queue may cover less than a year; Settings shows the last queued reminder and whether the budget was reached. An app that remains closed indefinitely cannot guarantee reminders every year. No unreliable background refresh is promised. After traveling, reopen the app to reschedule at the chosen local time; until then queued requests retain their previously calculated instants.
+
+Scheduling uses calendar-day subtraction, never a fixed number of seconds per day. Missing times during spring-forward move to the next valid time. Repeated times during fall-back use the first occurrence. These instants are encoded in UTC to keep the selected DST behavior unambiguous.
+
+## Testing notifications locally
+
+Use an ordinary Debug run, not a UI test run:
+
+1. Run the app and open Settings.
+2. Tap **Enable Reminders** and allow notifications.
+3. Under **Developer testing**, tap **Send Test Notification in 10 Seconds**.
+4. Immediately go to the simulator/device Home screen. The preview should arrive after approximately 10 seconds. Notifications are not presented as banners while this app is in the foreground.
+5. For an end-to-end birthday test, add a birthday for **today**, add a **0-day** reminder, and set notification time a few minutes ahead. Check the scheduled count, then background the app.
+6. Edit/delete that birthday or remove its offset, then verify the scheduled count updates. A deleted birthday’s pending reminders are removed during reconciliation.
+
+Focus, Scheduled Summary, and iOS notification settings can delay or suppress presentation. Verify delivery on a physical iPhone before distribution. The quick preview UI, preview scheduling method, and UI-test launch switch are all compiled only under `#if DEBUG` and are absent from Release builds. Repeated preview taps replace the same preview request instead of accumulating requests.
+
+UI tests use an in-memory SwiftData store and a separate settings suite, and disable notification operations. They do not erase your normal app data or interact with the system permission prompt.
+
+## Privacy and App Store preparation
+
+The app does not make network requests, enable CloudKit, read Contacts, or request tracking permission. SwiftData is explicitly configured with no CloudKit database. Reminder settings use the app’s own UserDefaults domain. `PrivacyInfo.xcprivacy` declares no tracking or collected data and includes the app-only UserDefaults API reason. Normal operating-system backups remain controlled by the device owner; the app implements no synchronization or remote storage.
+
+Before publishing, replace the placeholder bundle ID, choose your signing team, review the icon and store listing, provide support/privacy URLs, and validate an archive using a currently accepted Xcode/SDK. No credentials are included. See [Apple’s submission requirements](https://developer.apple.com/news/upcoming-requirements/) and [required-reason API documentation](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype).
+
+## Current MVP limitations
+
+- No iCloud, CloudKit, Contacts import, user accounts, or cross-device synchronization.
+- No per-person reminder configuration; all offsets and the notification time are global.
+- No widgets, watch app, sharing, backend, push notifications, analytics, ads, or paid features.
+- Reminder replenishment requires reopening the app; delivery is ultimately controlled by iOS.
+- Gregorian birthday entry and English UI text; full localization is not included.
+- No import/export or custom backup feature. Uninstalling the app removes its local data.
+
+## Verification
+
+Verified with Xcode 16.2 and an iOS 18.3.1 iPhone simulator:
+
+- 21 unit/integration tests: birthday validation, occurrence/age, sorting, leap-day policy, daylight saving, reminder offsets/time/capacity, settings and background persistence, reconciliation/cancellation, and SwiftData CRUD plus reopening an on-disk store.
+- 3 UI tests: add/edit/delete a birthday, add/remove reminder offsets, and select an illustrated background.
+- Release build for generic iOS devices with signing disabled for compilation verification.
+- Release binary checked for absence of the DEBUG-only notification preview and test launch switch.
+
+For local verification, run `./Scripts/verify.sh`. Override `DESTINATION` if your simulator has a different name. Physical-device signing and real notification delivery should be checked on your own iPhone before publishing.
