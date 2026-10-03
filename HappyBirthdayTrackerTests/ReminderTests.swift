@@ -148,6 +148,11 @@ final class ReminderTests: XCTestCase {
         XCTAssertEqual(BirthdayListView.editBirthdayTitle, "Edit birthday")
     }
 
+    func testBirthdayDateDisplayIsReadable() {
+        let value = BirthdayValue(name: "Anna", day: 12, month: 6)
+        XCTAssertEqual(calculator.birthdayDescription(for: value), "June 12")
+    }
+
     func testEverySelectableBackgroundAssetIsBundled() throws {
         for choice in BackgroundChoice.allCases {
             guard let assetName = choice.assetName else { continue }
