@@ -117,6 +117,10 @@ final class ReminderTests: XCTestCase {
         XCTAssertNil(settings.selection.assetName)
     }
 
+    func testAddBirthdayActionUsesExplicitLabel() {
+        XCTAssertEqual(BirthdayListView.addBirthdayTitle, "+ Add birthday")
+    }
+
     func testEverySelectableBackgroundAssetIsBundled() throws {
         for choice in BackgroundChoice.allCases {
             guard let assetName = choice.assetName else { continue }

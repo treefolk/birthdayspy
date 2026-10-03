@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 
 struct BirthdayListView: View {
+    static let addBirthdayTitle = "+ Add birthday"
     @Query private var birthdays: [Birthday]
     @Environment(\.scenePhase) private var scenePhase
     @State private var showingAdd = false
@@ -60,7 +61,7 @@ struct BirthdayListView: View {
                                 }.buttonStyle(.plain)
                             }
                         }
-                        Section("Coming up") {
+                        Section {
                             ForEach(sortedBirthdays) { birthday in
                                 Button { editing = birthday } label: {
                                     BirthdayRow(value: birthday.value, referenceDate: referenceDate)
@@ -68,6 +69,10 @@ struct BirthdayListView: View {
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("birthdayRow-\(birthday.name)")
                             }
+                        } header: {
+                            Text("Coming up")
+                                .font(.headline)
+                                .foregroundStyle(.primary)
                         }
                     }
                 }
@@ -80,7 +85,7 @@ struct BirthdayListView: View {
                         .accessibilityIdentifier("openSettings")
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Add Birthday", systemImage: "plus") { showingAdd = true }
+                    Button(Self.addBirthdayTitle, systemImage: "plus") { showingAdd = true }
                         .accessibilityIdentifier("addBirthday")
                 }
             }
