@@ -10,6 +10,7 @@ struct BirthdayListView: View {
     @State private var referenceDate = Date.now
     let coordinator: ReminderCoordinator
     @State private var showingSettings = false
+    @AppStorage("reminderPromptDismissed.v1") private var reminderPromptDismissed = false
 
     private func onChanged() { Task { await coordinator.reconcile() } }
 
@@ -45,20 +46,24 @@ struct BirthdayListView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List {
-                        if coordinator.status == .notDetermined || coordinator.status == .denied {
+                        if !reminderPromptDismissed && (coordinator.status == .notDetermined || coordinator.status == .denied) {
                             Section {
-                                Button { showingSettings = true } label: {
-                                    Label {
-                                        VStack(alignment: .leading, spacing: 4) {
-                                            Text(coordinator.status == .denied ? "Reminders are off" : "Make room for a little reminder")
-                                                .font(.subheadline.weight(.medium))
-                                            Text(coordinator.status == .denied
-                                                 ? "Birthday tracking still works. Allow notifications in Settings for reminders."
-                                                 : "Enable notifications in Settings to hear about upcoming birthdays.")
-                                                .font(.footnote).foregroundStyle(.secondary)
-                                        }
-                                    } icon: { Image(systemName: "bell") }
-                                }.buttonStyle(.plain)
+                                HStack(spacing: 12) {
+                                    Image(systemName: "bell.badge").foregroundStyle(Color.accentColor)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Get birthday reminders").font(.subheadline.weight(.semibold))
+                                        Text(coordinator.status == .denied ? "Allow them in iOS Settings." : "Never miss a celebration.")
+                                            .font(.footnote).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Button(coordinator.status == .denied ? "Settings" : "Enable") {
+                                        if coordinator.status == .denied { showingSettings = true }
+                                        else { Task { await coordinator.enableReminders() } }
+                                    }.buttonStyle(.borderedProminent)
+                                    Button { withAnimation { reminderPromptDismissed = true } } label: {
+                                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                                    }.buttonStyle(.plain).accessibilityLabel("Dismiss reminder prompt")
+                                }
                             }
                         }
                         Section {
