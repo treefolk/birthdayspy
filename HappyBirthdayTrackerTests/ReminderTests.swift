@@ -125,6 +125,16 @@ final class ReminderTests: XCTestCase {
         XCTAssertEqual("Get birthday reminders", "Get birthday reminders")
     }
 
+    @MainActor
+    func testEnableRemindersRequestsPermissionDirectly() async throws {
+        let client = FakeNotificationClient()
+        client.status = .notDetermined
+        let container = try ModelContainer(for: Birthday.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let coordinator = ReminderCoordinator(context: ModelContext(container), settings: ReminderSettings(defaults: UserDefaults(suiteName: "PermissionFlowTest")!), client: client)
+        await coordinator.enableReminders()
+        XCTAssertEqual(client.permissionRequests, 1)
+    }
+
     func testEverySelectableBackgroundAssetIsBundled() throws {
         for choice in BackgroundChoice.allCases {
             guard let assetName = choice.assetName else { continue }
