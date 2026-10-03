@@ -3,6 +3,7 @@ import SwiftData
 
 struct BirthdayListView: View {
     static let addBirthdayTitle = "+ Add birthday"
+    static let editBirthdayTitle = "Edit birthday"
     @Query private var birthdays: [Birthday]
     @Environment(\.scenePhase) private var scenePhase
     @State private var showingAdd = false
@@ -85,6 +86,9 @@ struct BirthdayListView: View {
                                     BirthdayRow(value: birthday.value, referenceDate: referenceDate)
                                 }
                                 .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button(Self.editBirthdayTitle, systemImage: "pencil") { editing = birthday }
+                                }
                                 .accessibilityIdentifier("birthdayRow-\(birthday.name)")
                             }
                             }

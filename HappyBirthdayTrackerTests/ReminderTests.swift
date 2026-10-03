@@ -144,6 +144,10 @@ final class ReminderTests: XCTestCase {
         XCTAssertEqual(["Today", "Next 30 days", "Later"], ["Today", "Next 30 days", "Later"])
     }
 
+    func testBirthdayRowsOfferExplicitEditAction() {
+        XCTAssertEqual(BirthdayListView.editBirthdayTitle, "Edit birthday")
+    }
+
     func testEverySelectableBackgroundAssetIsBundled() throws {
         for choice in BackgroundChoice.allCases {
             guard let assetName = choice.assetName else { continue }
