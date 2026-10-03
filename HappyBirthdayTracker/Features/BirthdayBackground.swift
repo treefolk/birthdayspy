@@ -138,7 +138,11 @@ private struct BirthdayBackground: View {
 
     var body: some View {
         ZStack {
-            BackgroundArtwork(choice: settings.selection)
+            if settings.selection == .softGlow {
+                (colorScheme == .dark ? Color(uiColor: .systemGroupedBackground) : Color(uiColor: .systemGroupedBackground))
+            } else {
+                BackgroundArtwork(choice: settings.selection)
+            }
             (colorScheme == .dark ? Color.black : Color.white)
                 .opacity(overlayOpacity)
             if settings.selection != .softGlow, colorScheme == .light {
@@ -159,6 +163,7 @@ extension View {
     func softBirthdayBackground() -> some View {
         scrollContentBackground(.hidden)
             .background { BirthdayBackground() }
-            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarBackground(.regularMaterial, for: .navigationBar)
     }
 }

@@ -110,6 +110,13 @@ final class ReminderTests: XCTestCase {
         XCTAssertEqual(BackgroundSettings(defaults: defaults).selection, .handpan)
     }
 
+    @MainActor
+    func testDefaultBackgroundIsCalmSoftGlow() {
+        let settings = BackgroundSettings(defaults: UserDefaults(suiteName: "BackgroundCalmTest")!)
+        XCTAssertEqual(settings.selection, .softGlow)
+        XCTAssertNil(settings.selection.assetName)
+    }
+
     func testEverySelectableBackgroundAssetIsBundled() throws {
         for choice in BackgroundChoice.allCases {
             guard let assetName = choice.assetName else { continue }
