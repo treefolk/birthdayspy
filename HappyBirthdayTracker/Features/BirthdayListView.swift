@@ -22,9 +22,20 @@ struct BirthdayListView: View {
     private func onChanged() { Task { await coordinator.reconcile() } }
 
     private var sortedBirthdays: [Birthday] {
-        let order = BirthdayCalculator().sorted(birthdays.map(\.value), from: referenceDate)
-        let lookup = Dictionary(uniqueKeysWithValues: birthdays.map { ($0.id, $0) })
-        return order.compactMap { lookup[$0.id] }
+        let calculator = BirthdayCalculator()
+        let values = birthdays.map { $0.value }
+        let orderedValues = calculator.sorted(values, from: referenceDate)
+        var lookup: [UUID: Birthday] = [:]
+        for birthday in birthdays {
+            lookup[birthday.id] = birthday
+        }
+        var result: [Birthday] = []
+        for value in orderedValues {
+            if let birthday = lookup[value.id] {
+                result.append(birthday)
+            }
+        }
+        return result
     }
 
     private var groupedBirthdays: [BirthdayGroup] {
