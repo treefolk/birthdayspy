@@ -1,5 +1,6 @@
 import XCTest
 import UIKit
+import SwiftData
 import UserNotifications
 @testable import HappyBirthdayTracker
 
