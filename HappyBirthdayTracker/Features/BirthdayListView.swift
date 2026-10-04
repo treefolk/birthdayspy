@@ -1,6 +1,12 @@
 import SwiftUI
 import SwiftData
 
+private struct BirthdayGroup: Identifiable {
+    let title: String
+    let birthdays: [Birthday]
+    var id: String { title }
+}
+
 struct BirthdayListView: View {
     static let addBirthdayTitle = "+ Add birthday"
     static let editBirthdayTitle = "Edit birthday"
@@ -21,15 +27,16 @@ struct BirthdayListView: View {
         return order.compactMap { lookup[$0.id] }
     }
 
-    private var groupedBirthdays: [(String, [Birthday])] {
-        let groups = Dictionary(grouping: sortedBirthdays) { birthday in
+    private var groupedBirthdays: [BirthdayGroup] {
+        let groups = Dictionary(grouping: sortedBirthdays) { birthday -> String in
             let days = BirthdayCalculator().nextOccurrence(for: birthday.value, from: referenceDate)?.daysAway ?? 999
             if days == 0 { return "Today" }
             if days <= 30 { return "Next 30 days" }
             return "Later"
         }
         return ["Today", "Next 30 days", "Later"].compactMap { key in
-            groups[key].map { (key, $0) }
+            guard let birthdays = groups[key] else { return nil }
+            return BirthdayGroup(title: key, birthdays: birthdays)
         }
     }
 
@@ -79,9 +86,9 @@ struct BirthdayListView: View {
                                 }
                             }
                         }
-                        ForEach(groupedBirthdays, id: \.0) { group in
+                        ForEach(groupedBirthdays) { group in
                             Section {
-                            ForEach(group.1) { birthday in
+                            ForEach(group.birthdays) { birthday in
                                 Button { editing = birthday } label: {
                                     BirthdayRow(value: birthday.value, referenceDate: referenceDate)
                                 }
@@ -93,7 +100,7 @@ struct BirthdayListView: View {
                             }
                             }
                             } header: {
-                                Text(group.0)
+                                Text(group.title)
                                 .font(.headline)
                                 .foregroundStyle(.primary)
                             }
@@ -134,7 +141,6 @@ struct BirthdayListView: View {
             .task { await coordinator.reconcile() }
         }
     }
-}
 
 private struct BirthdayRow: View {
     let value: BirthdayValue
