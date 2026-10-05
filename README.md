@@ -118,7 +118,8 @@ Before publishing, replace the placeholder bundle ID, choose your signing team, 
 - No widgets, watch app, sharing, backend, push notifications, analytics, ads, or paid features.
 - Reminder replenishment requires reopening the app; delivery is ultimately controlled by iOS.
 - Gregorian birthday entry and English UI text; full localization is not included.
-- No import/export or custom backup feature. Uninstalling the app removes its local data.
+- Settings → Export Backup saves a versioned JSON file containing birthdays, stable IDs, optional birth years, and photos. Import Backup validates the entire file (100 MB maximum), then previews additions and skipped duplicates before confirmation. Matching IDs, or matching names (case-insensitive with surrounding whitespace removed) plus day/month/year, are skipped. The first matching entry in a file wins. Existing entries and photos are never overwritten. Imports save together and refresh reminders using the current reminder settings. Reminder and appearance settings are not included.
+- Backup files are not encrypted. Choose a trusted location in Files; the app never uploads them. Uninstalling the app removes its local data, so export first if you need to restore later.
 
 ## Verification
 

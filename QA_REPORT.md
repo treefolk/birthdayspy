@@ -53,3 +53,11 @@ Existing simulator unit/integration and UI suites, Release simulator compilation
 - Replaced the three literal-to-literal tests with coordinator and asynchronous photo regression tests. UI tests now check actual birthday sections, reminder prompt text, and the Update reminders action.
 
 Final verification after fixes: all 33 unit/integration tests and 3 UI tests passed. Release simulator build succeeded with no compiler warnings. Physical-device Photos and notification delivery remain outside this run.
+
+## Birthday backup and restore — October 6, 2026
+
+Implemented Settings Export Backup / Import Backup using the system Files interface and versioned JSON with embedded photos. Import validates the whole file before preview or writing, rejects unsupported formats/versions, invalid names/dates/photos, and files above 100 MB. Preview lists additions and skipped duplicates. Confirmation rechecks duplicates against current storage, inserts additions in one save, rolls back on save failure, and reconciles reminders after success.
+
+Duplicates match a stable UUID or name (case-insensitive, surrounding whitespace trimmed) plus month/day/optional year. Existing records and photos win; within a backup the first matching entry wins. Reminder/appearance settings are unchanged. The app makes no network requests; files are unencrypted and storage/sharing location is selected by the user.
+
+Verification: 38 unit/integration tests passed, including five new backup tests for photo/ID/date round-trip, malformed and invalid files, duplicate handling and preservation, no-write preview and invalid import, confirmation-time rechecks, and reminder reconciliation. All four final simulator UI tests passed, including backup control visibility and file-picker cancellation. Final Release simulator build passed with no warnings. Full real-device Files-provider import/export and physical notification delivery were not exercised.

@@ -1,13 +1,23 @@
 import SwiftUI
 import UserNotifications
+import SwiftData
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
+    @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(BackgroundSettings.self) private var backgroundSettings
     let coordinator: ReminderCoordinator
     @State private var showingAdd = false
     @State private var offsetText = ""
+
+    @State private var exportDocument: BackupDocument?
+    @State private var showingExport = false
+    @State private var showingImport = false
+    @State private var pendingBackup: BirthdayBackup?
+    @State private var preview: BackupPreview?
+    @State private var backupMessage: String?
 
     private var configuration: ReminderConfiguration { coordinator.settings.configuration }
     private var newOffset: Int? {
@@ -88,6 +98,7 @@ struct SettingsView: View {
                     if let error = coordinator.errorMessage { Text(error).foregroundStyle(.red) }
                     Button("Update reminders") { Task { await coordinator.reconcile() } }
                 }
+                backupSection
                 Section("Privacy") {
                     Text("Your birthdays stay on this device. No account, Contacts access, or internet connection is needed.")
                 }
@@ -104,7 +115,85 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .fileExporter(isPresented: $showingExport, document: exportDocument, contentType: .json, defaultFilename: "Birthday Backup") { result in
+                if case .failure(let error) = result { backupMessage = error.localizedDescription }
+            }
+            .fileImporter(isPresented: $showingImport, allowedContentTypes: [.json]) { result in
+                do {
+                    let url = try result.get()
+                    let access = url.startAccessingSecurityScopedResource()
+                    defer { if access { url.stopAccessingSecurityScopedResource() } }
+                    let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                    guard size <= BirthdayBackup.maximumBytes else { throw BackupError.invalid("Backup exceeds the 100 MB limit.") }
+                    let backup = try BirthdayBackup.decode(Data(contentsOf: url))
+                    preview = try BackupStore.preview(backup, context: context)
+                    pendingBackup = backup
+                } catch { backupMessage = error.localizedDescription }
+            }
+            .sheet(isPresented: Binding(get: { pendingBackup != nil }, set: { if !$0 { pendingBackup = nil; preview = nil } })) { importPreview }
+            .alert("Backup", isPresented: Binding(get: { backupMessage != nil }, set: { if !$0 { backupMessage = nil } })) {
+                Button("OK") { backupMessage = nil }
+            } message: { Text(backupMessage ?? "") }
             .sheet(isPresented: $showingAdd) { addReminderSheet }
+        }
+    }
+
+    private var backupSection: some View {
+        Section {
+            Button("Export Backup", systemImage: "square.and.arrow.up") {
+                do {
+                    exportDocument = BackupDocument(data: try BackupStore.export(context: context).encoded())
+                    showingExport = true
+                } catch { backupMessage = error.localizedDescription }
+            }.accessibilityIdentifier("exportBackup")
+            Button("Import Backup", systemImage: "square.and.arrow.down") { showingImport = true }
+                .accessibilityIdentifier("importBackup")
+        } header: { Text("Backup & Restore") } footer: {
+            Text("Save birthdays and photos to a JSON file in Files. Import adds new birthdays and keeps existing entries and photos. Reminder and appearance settings stay as they are. Backups contain personal information and are not encrypted; choose where you store or share them. The app does not upload your data.")
+        }
+    }
+
+    private var importPreview: some View {
+        NavigationStack {
+            List {
+                if let preview {
+                    Section("Import summary") {
+                        Text("\(preview.additions.count) birthdays to add")
+                        Text("\(preview.duplicates.count) duplicates to skip")
+                        Text("Duplicates have the same ID, or the same name (ignoring case and surrounding spaces), day, month, and birth year. The first entry wins within the file. Existing birthdays and photos are never replaced.")
+                            .font(.footnote)
+                    }
+                    Section("Add birthdays") {
+                        ForEach(Array(preview.additions.enumerated()), id: \.offset) { _, entry in
+                            Text("\(entry.name) · \(BirthdayCalculator().birthdayDescription(for: entry.value))\(entry.year.map { ", \($0)" } ?? "")")
+                        }
+                    }
+                    Section("Skip duplicates") {
+                        ForEach(Array(preview.duplicates.enumerated()), id: \.offset) { _, entry in Text(entry.name) }
+                    }
+                }
+            }
+            .navigationTitle("Import Preview")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { pendingBackup = nil; preview = nil }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Import") {
+                        guard let backup = pendingBackup else { return }
+                        do {
+                            let result = try BackupStore.restore(backup, context: context)
+                            pendingBackup = nil; preview = nil
+                            backupMessage = "Added \(result.additions.count) birthdays. Skipped \(result.duplicates.count) duplicates."
+                            Task { await coordinator.reconcile() }
+                        } catch {
+                            pendingBackup = nil; preview = nil
+                            backupMessage = "No birthdays were imported. \(error.localizedDescription)"
+                        }
+                    }.disabled(preview?.additions.isEmpty != false)
+                    .accessibilityIdentifier("confirmImportBackup")
+                }
+            }
         }
     }
 

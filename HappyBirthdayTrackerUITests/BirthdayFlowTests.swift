@@ -2,6 +2,23 @@ import XCTest
 
 final class BirthdayFlowTests: XCTestCase {
     @MainActor
+    func testBackupControlsAvailable() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing"]
+        app.launch()
+        XCTAssertTrue(app.buttons["openSettings"].waitForExistence(timeout: 15))
+        app.buttons["openSettings"].tap()
+        let importButton = app.buttons["importBackup"]
+        for _ in 0..<6 where !importButton.isHittable { app.swipeUp() }
+        XCTAssertTrue(importButton.isHittable)
+        XCTAssertTrue(app.buttons["exportBackup"].isHittable)
+        importButton.tap()
+        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 5))
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(importButton.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testAddEditDeleteBirthday() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing"]
