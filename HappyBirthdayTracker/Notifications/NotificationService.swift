@@ -87,11 +87,9 @@ struct NotificationService {
         let existing = await client.pendingIdentifiers()
         client.removePending(existing.filter { $0.hasPrefix(ReminderPlanner.identifierPrefix) })
         let delivered = await client.deliveredIdentifiers()
-        let validIDs = Set(birthdays.map { $0.id.uuidString })
-        client.removeDelivered(delivered.filter { identifier in
-            guard identifier.hasPrefix(ReminderPlanner.identifierPrefix) else { return false }
-            return !validIDs.contains(identifier.components(separatedBy: ".").dropFirst().first ?? "")
-        })
+        // Delivered reminders are one-shot records. Clear all managed records before
+        // rebuilding the queue so edits to a birthday cannot leave stale alerts visible.
+        client.removeDelivered(delivered.filter { $0.hasPrefix(ReminderPlanner.identifierPrefix) })
         let status = await client.authorizationStatus()
         guard [.authorized, .provisional, .ephemeral].contains(status) else {
             return ReminderPlan(reminders: [], isLimited: false)

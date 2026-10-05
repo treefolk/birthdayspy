@@ -13,7 +13,6 @@ struct BirthdayForm: View {
     @State private var yearText: String
     @State private var error: String?
     @State private var confirmDelete = false
-    @State private var dateSelected: Bool
     private let id: UUID
 
     init(birthday: Birthday? = nil, onSaved: @escaping () -> Void) {
@@ -25,7 +24,6 @@ struct BirthdayForm: View {
         _day = State(initialValue: birthday?.birthDay ?? 1)
         _includesYear = State(initialValue: birthday?.birthYear != nil)
         _yearText = State(initialValue: birthday?.birthYear.map(String.init) ?? "")
-        _dateSelected = State(initialValue: birthday != nil)
     }
 
     private var value: BirthdayValue {
@@ -91,13 +89,11 @@ struct BirthdayForm: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: save)
-                        .disabled(validation != nil || (birthday == nil && !dateSelected))
+                        .disabled(validation != nil)
                         .accessibilityIdentifier("saveBirthday")
                 }
             }
             .onChange(of: daysInMonth) { _, maximum in day = min(day, maximum) }
-            .onChange(of: month) { _, _ in dateSelected = true }
-            .onChange(of: day) { _, _ in dateSelected = true }
             .confirmationDialog("Delete this birthday?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete Birthday", role: .destructive, action: delete)
                 Button("Cancel", role: .cancel) { }

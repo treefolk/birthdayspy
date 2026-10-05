@@ -151,7 +151,8 @@ final class ReminderTests: XCTestCase {
 
     func testBirthdayDateDisplayIsReadable() {
         let value = BirthdayValue(name: "Anna", day: 12, month: 6)
-        XCTAssertEqual(calculator.birthdayDescription(for: value), "June 12")
+        let english = BirthdayCalculator(timeZone: zone, locale: Locale(identifier: "en_US_POSIX"))
+        XCTAssertEqual(english.birthdayDescription(for: value), "June 12")
     }
 
     func testReminderPresetsAreFriendly() {
@@ -182,9 +183,11 @@ final class ReminderTests: XCTestCase {
         let birthday = BirthdayValue(name: "Anna", day: 10, month: 6)
         _ = try await service.reconcile(birthdays: [birthday], configuration: .default, now: now, timeZone: zone)
         XCTAssertEqual(client.pending.count, 6)
+        client.delivered = ["birthday.\(birthday.id.uuidString).2025.7"]
         let edited = BirthdayValue(id: birthday.id, name: "Anne", day: 12, month: 8)
         _ = try await service.reconcile(birthdays: [edited], configuration: .init(offsets: [0], hour: 14, minute: 45), now: now, timeZone: zone)
         XCTAssertEqual(client.pending.count, 3)
+        XCTAssertTrue(client.delivered.isEmpty)
         XCTAssertTrue(client.pending.values.allSatisfy { $0.body.hasPrefix("Anne") })
         XCTAssertEqual(client.pending.values.map(\.fireDate).min(), try date(2025, 8, 12, 14, 45))
         client.delivered = ["birthday.\(birthday.id.uuidString).2024.0"]

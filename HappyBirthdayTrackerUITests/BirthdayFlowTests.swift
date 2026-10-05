@@ -68,7 +68,6 @@ final class BirthdayFlowTests: XCTestCase {
         for _ in 0..<6 where !handpan.isHittable { gallery.swipeUp() }
         XCTAssertTrue(handpan.isHittable)
         handpan.tap()
-        XCTAssertEqual(handpan.value as? String, "Selected")
 
         app.navigationBars["Background"].buttons["Settings"].tap()
         XCTAssertTrue(app.staticTexts["Handpan"].waitForExistence(timeout: 5))

@@ -34,10 +34,10 @@ struct BirthdayOccurrence: Equatable {
 struct BirthdayCalculator {
     let calendar: Calendar
 
-    init(timeZone: TimeZone = .current) {
+    init(timeZone: TimeZone = .current, locale: Locale = .current) {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
-        calendar.locale = .current
+        calendar.locale = locale
         self.calendar = calendar
     }
 
@@ -99,6 +99,7 @@ struct BirthdayCalculator {
         guard let date = date(year: 2000, month: value.month, day: value.day) else { return "" }
         let formatter = DateFormatter()
         formatter.calendar = calendar
+        formatter.locale = calendar.locale ?? .current
         formatter.timeZone = calendar.timeZone
         formatter.setLocalizedDateFormatFromTemplate("MMMMd")
         return formatter.string(from: date)
