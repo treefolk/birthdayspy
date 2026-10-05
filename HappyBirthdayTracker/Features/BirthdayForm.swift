@@ -56,26 +56,7 @@ struct BirthdayForm: View {
                         .textContentType(.name)
                         .accessibilityIdentifier("birthdayName")
                 }
-                Section("Photo") {
-                    if let photoData, let image = UIImage(data: photoData) {
-                        HStack(spacing: 12) {
-                            Image(uiImage: image)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 64, height: 64)
-                                .clipShape(.rect(cornerRadius: 12))
-                            Text("Birthday photo")
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Button("Remove", role: .destructive) { self.photoData = nil; selectedPhoto = nil }
-                                .buttonStyle(.borderless)
-                        }
-                    }
-                    PhotosPicker(selection: $selectedPhoto, matching: .images) {
-                        Label(photoData == nil ? "Choose Photo" : "Change Photo", systemImage: "photo")
-                    }
-                    .accessibilityIdentifier("chooseBirthdayPhoto")
-                }
+                photoSection
                 Section {
                     Picker("Month", selection: $month) {
                         ForEach(1...12, id: \.self) { number in
@@ -125,14 +106,14 @@ struct BirthdayForm: View {
                     do {
                         guard let data = try await item.loadTransferable(type: Data.self),
                               let image = UIImage(data: data) else {
-                            error = "That photo couldn’t be loaded. Please choose another image."
+                            self.error = "That photo couldn’t be loaded. Please choose another image."
                             return
                         }
                         let targetSize = CGSize(width: 1024, height: 1024)
                         let resized = image.preparingThumbnail(of: targetSize) ?? image
                         photoData = resized.jpegData(compressionQuality: 0.82) ?? data
                     }
-                    catch { error = "That photo couldn’t be loaded. Please choose another image." }
+                    catch { self.error = "That photo couldn’t be loaded. Please choose another image." }
                 }
             }
             .confirmationDialog("Delete this birthday?", isPresented: $confirmDelete, titleVisibility: .visible) {
@@ -142,6 +123,29 @@ struct BirthdayForm: View {
             .alert("Couldn’t save changes", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK") { error = nil }
             } message: { Text(error ?? "Please try again.") }
+        }
+    }
+
+    private var photoSection: some View {
+        Section("Photo") {
+            if let photoData, let image = UIImage(data: photoData) {
+                HStack(spacing: 12) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 64, height: 64)
+                        .clipShape(.rect(cornerRadius: 12))
+                    Text("Birthday photo")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Remove", role: .destructive) { self.photoData = nil; selectedPhoto = nil }
+                        .buttonStyle(.borderless)
+                }
+            }
+            PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                Label(photoData == nil ? "Choose Photo" : "Change Photo", systemImage: "photo")
+            }
+            .accessibilityIdentifier("chooseBirthdayPhoto")
         }
     }
 
