@@ -51,74 +51,56 @@ struct BirthdayListView: View {
         }
     }
 
-    var body: some View {
-        NavigationStack {
-            Group {
-                if birthdays.isEmpty {
-                    VStack(spacing: 14) {
-                        Image(systemName: "birthday.cake")
-                            .font(.system(size: 42))
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                        Text("A little reminder, a lot of joy")
-                            .font(.title2.bold())
-                            .multilineTextAlignment(.center)
-                        Text("Keep birthdays in one place and make time to celebrate your favorite people.")
-                            .font(.body)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                        Button("Add Birthday") { showingAdd = true }
-                            .buttonStyle(.borderedProminent)
-                            .accessibilityIdentifier("emptyAddBirthday")
-                    }
-                    .padding(24)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .padding()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    List {
-                        if !reminderPromptDismissed && (coordinator.status == .notDetermined || coordinator.status == .denied) {
-                            Section {
-                                HStack(spacing: 12) {
-                                    Image(systemName: "bell.badge").foregroundStyle(Color.accentColor)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("Get birthday reminders").font(.subheadline.weight(.semibold))
-                                        Text(coordinator.status == .denied ? "Allow them in iOS Settings." : "Never miss a celebration.")
-                                            .font(.footnote).foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    Button(coordinator.status == .denied ? "Settings" : "Enable") {
-                                        if coordinator.status == .denied { showingSettings = true }
-                                        else { Task { await coordinator.enableReminders() } }
-                                    }.buttonStyle(.borderedProminent)
-                                    Button { withAnimation { reminderPromptDismissed = true } } label: {
-                                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                                    }.buttonStyle(.plain).accessibilityLabel("Dismiss reminder prompt")
-                                }
+    @ViewBuilder private var mainContent: some View {
+        if birthdays.isEmpty {
+            BirthdayEmptyState { showingAdd = true }
+        } else {
+            List {
+                if !reminderPromptDismissed && (coordinator.status == .notDetermined || coordinator.status == .denied) {
+                    Section {
+                        HStack(spacing: 12) {
+                            Image(systemName: "bell.badge").foregroundStyle(Color.accentColor)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Get birthday reminders").font(.subheadline.weight(.semibold))
+                                Text(coordinator.status == .denied ? "Allow them in iOS Settings." : "Never miss a celebration.")
+                                    .font(.footnote).foregroundStyle(.secondary)
                             }
-                        }
-                        ForEach(groupedBirthdays) { group in
-                            Section {
-                            ForEach(group.birthdays) { birthday in
-                                Button { editing = birthday } label: {
-                                    BirthdayRow(value: birthday.value, referenceDate: referenceDate)
-                                }
-                                .buttonStyle(.plain)
-                                .contextMenu {
-                                    Button(Self.editBirthdayTitle, systemImage: "pencil") { editing = birthday }
-                                }
-                                .accessibilityIdentifier("birthdayRow-\(birthday.name)")
-                            }
-                            }
-                            } header: {
-                                Text(group.title)
-                                .font(.headline)
-                                .foregroundStyle(.primary)
-                            }
+                            Spacer()
+                            Button(coordinator.status == .denied ? "Settings" : "Enable") {
+                                if coordinator.status == .denied { showingSettings = true }
+                                else { Task { await coordinator.enableReminders() } }
+                            }.buttonStyle(.borderedProminent)
+                            Button { withAnimation { reminderPromptDismissed = true } } label: {
+                                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                            }.buttonStyle(.plain).accessibilityLabel("Dismiss reminder prompt")
                         }
                     }
                 }
+                ForEach(groupedBirthdays) { group in
+                    Section {
+                        ForEach(group.birthdays) { birthday in
+                            Button { editing = birthday } label: {
+                                BirthdayRow(value: birthday.value, referenceDate: referenceDate)
+                            }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                Button(Self.editBirthdayTitle, systemImage: "pencil") { editing = birthday }
+                            }
+                            .accessibilityIdentifier("birthdayRow-\(birthday.name)")
+                        }
+                    } header: {
+                        Text(group.title)
+                            .font(.headline)
+                            .foregroundStyle(.primary)
+                    }
+                }
             }
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            mainContent
             .softBirthdayBackground()
             .navigationTitle("Birthdays")
             .toolbar {
@@ -152,6 +134,7 @@ struct BirthdayListView: View {
             .task { await coordinator.reconcile() }
         }
     }
+}
 
 private struct BirthdayRow: View {
     let value: BirthdayValue
@@ -187,5 +170,32 @@ private struct BirthdayRow: View {
 
     @ViewBuilder private func age(_ occurrence: BirthdayOccurrence?) -> some View {
         if let age = occurrence?.turningAge { Text("Turns \(age)").foregroundStyle(.secondary) }
+    }
+}
+
+private struct BirthdayEmptyState: View {
+    let addBirthday: () -> Void
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "birthday.cake")
+                .font(.system(size: 42))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text("A little reminder, a lot of joy")
+                .font(.title2.bold())
+                .multilineTextAlignment(.center)
+            Text("Keep birthdays in one place and make time to celebrate your favorite people.")
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Button("Add Birthday", action: addBirthday)
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("emptyAddBirthday")
+        }
+        .padding(24)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
