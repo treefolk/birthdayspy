@@ -15,7 +15,7 @@ struct BirthdayForm: View {
     @State private var yearText: String
     @State private var error: String?
     @State private var confirmDelete = false
-    @State private var photoData: Data?
+    @State private var photo = BirthdayPhotoState()
     @State private var selectedPhoto: PhotosPickerItem?
     private let id: UUID
 
@@ -28,7 +28,7 @@ struct BirthdayForm: View {
         _day = State(initialValue: birthday?.birthDay ?? 1)
         _includesYear = State(initialValue: birthday?.birthYear != nil)
         _yearText = State(initialValue: birthday?.birthYear.map(String.init) ?? "")
-        _photoData = State(initialValue: birthday?.photoData)
+        _photo = State(initialValue: BirthdayPhotoState(data: birthday?.photoData))
     }
 
     private var value: BirthdayValue {
@@ -95,27 +95,22 @@ struct BirthdayForm: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: save)
-                        .disabled(validation != nil)
+                        .disabled(validation != nil || photo.isLoading)
                         .accessibilityIdentifier("saveBirthday")
                 }
             }
             .onChange(of: daysInMonth) { _, maximum in day = min(day, maximum) }
             .onChange(of: selectedPhoto) { _, item in
                 guard let item else { return }
-                Task {
-                    do {
-                        guard let data = try await item.loadTransferable(type: Data.self),
-                              let image = UIImage(data: data) else {
-                            self.error = "That photo couldn’t be loaded. Please choose another image."
-                            return
-                        }
-                        let targetSize = CGSize(width: 1024, height: 1024)
-                        let resized = image.preparingThumbnail(of: targetSize) ?? image
-                        photoData = resized.jpegData(compressionQuality: 0.82) ?? data
-                    }
-                    catch { self.error = "That photo couldn’t be loaded. Please choose another image." }
+                photo.load {
+                    guard let data = try await item.loadTransferable(type: Data.self),
+                          let image = UIImage(data: data) else { throw CocoaError(.fileReadCorruptFile) }
+                    let resized = image.preparingThumbnail(of: CGSize(width: 1024, height: 1024)) ?? image
+                    return resized.jpegData(compressionQuality: 0.82) ?? data
                 }
             }
+            .onChange(of: photo.errorMessage) { _, message in error = message }
+            .onDisappear { photo.cancel() }
             .confirmationDialog("Delete this birthday?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete Birthday", role: .destructive, action: delete)
                 Button("Cancel", role: .cancel) { }
@@ -127,8 +122,9 @@ struct BirthdayForm: View {
     }
 
     private var photoSection: some View {
-        Section("Photo") {
-            if let photoData, let image = UIImage(data: photoData) {
+        let hasPhoto = photo.data != nil
+        return Section("Photo") {
+            if let data = photo.data, let image = UIImage(data: data) {
                 HStack(spacing: 12) {
                     Image(uiImage: image)
                         .resizable()
@@ -138,24 +134,30 @@ struct BirthdayForm: View {
                     Text("Birthday photo")
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("Remove", role: .destructive) { self.photoData = nil; selectedPhoto = nil }
+                    Button("Remove", role: .destructive, action: removePhoto)
                         .buttonStyle(.borderless)
                 }
             }
+            if photo.isLoading { ProgressView("Loading photo…") }
             PhotosPicker(selection: $selectedPhoto, matching: .images) {
-                Label(photoData == nil ? "Choose Photo" : "Change Photo", systemImage: "photo")
+                Label(hasPhoto ? "Change Photo" : "Choose Photo", systemImage: "photo")
             }
             .accessibilityIdentifier("chooseBirthdayPhoto")
         }
     }
 
+    private func removePhoto() {
+        photo.remove()
+        selectedPhoto = nil
+    }
+
     private func save() {
-        guard validation == nil else { return }
+        guard validation == nil, !photo.isLoading else { return }
         if let birthday {
             birthday.update(from: value)
-            birthday.photoData = photoData
+            birthday.photoData = photo.data
         } else {
-            context.insert(Birthday(value: value, photoData: photoData))
+            context.insert(Birthday(value: value, photoData: photo.data))
         }
         persist()
     }
@@ -175,5 +177,49 @@ struct BirthdayForm: View {
             context.rollback()
             self.error = "Your changes weren’t saved. Please try again. \(error.localizedDescription)"
         }
+    }
+}
+
+/// Keeps photo transfers ordered even when a cancelled provider finishes loading.
+@MainActor @Observable
+final class BirthdayPhotoState {
+    private(set) var data: Data?
+    private(set) var isLoading = false
+    private(set) var errorMessage: String?
+    private var generation = UUID()
+    private var task: Task<Void, Never>?
+
+    init(data: Data? = nil) { self.data = data }
+
+    func load(_ loader: @escaping @MainActor () async throws -> Data) {
+        cancel()
+        let token = generation
+        isLoading = true
+        errorMessage = nil
+        task = Task {
+            do {
+                let result = try await loader()
+                guard generation == token, !Task.isCancelled else { return }
+                data = result
+            } catch {
+                guard generation == token, !Task.isCancelled else { return }
+                errorMessage = "That photo couldn’t be loaded. Please choose another image."
+            }
+            isLoading = false
+            task = nil
+        }
+    }
+
+    func cancel() {
+        generation = UUID()
+        task?.cancel()
+        task = nil
+        isLoading = false
+    }
+
+    func remove() {
+        cancel()
+        data = nil
+        errorMessage = nil
     }
 }

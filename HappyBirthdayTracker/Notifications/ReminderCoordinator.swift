@@ -13,6 +13,7 @@ final class ReminderCoordinator {
     private var needsReconciliation = false
     private(set) var status: UNAuthorizationStatus = .notDetermined
     private(set) var scheduledCount = 0
+    private(set) var nextReminder: Date?
     private(set) var scheduledThrough: Date?
     private(set) var isLimited = false
     private(set) var errorMessage: String?
@@ -45,11 +46,14 @@ final class ReminderCoordinator {
                 let plan = try await NotificationService(client: client).reconcile(
                     birthdays: birthdays, configuration: settings.configuration, now: .now)
                 scheduledCount = plan.reminders.count
+                nextReminder = plan.reminders.first?.fireDate
                 scheduledThrough = plan.reminders.last?.fireDate
                 isLimited = plan.isLimited
                 errorMessage = nil
             } catch {
                 scheduledCount = 0
+                nextReminder = nil
+                isLimited = false
                 scheduledThrough = nil
                 errorMessage = "Couldn’t update reminders. Your birthdays are saved. Please retry. \(error.localizedDescription)"
             }

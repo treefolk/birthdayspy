@@ -70,8 +70,16 @@ struct SettingsView: View {
                 Section("Reminder status") {
                     if coordinator.canDeliver {
                         Text(coordinator.scheduledCount == 0 ? "No upcoming reminders" : "Reminders are on")
+                        if let next = coordinator.nextReminder {
+                            Text("Next reminder: \(next.formatted(date: .abbreviated, time: .shortened))")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    if coordinator.isLimited {
+                        Text("Reminder queue is full. Later reminders will be added when you reopen the app.")
+                            .accessibilityIdentifier("reminderCapacityWarning")
                         if let last = coordinator.scheduledThrough {
-                            Text("Next reminder: \(last.formatted(date: .abbreviated, time: .shortened))")
+                            Text("Scheduled through: \(last.formatted(date: .abbreviated, time: .shortened))")
                                 .foregroundStyle(.secondary)
                         }
                     }

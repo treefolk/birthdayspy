@@ -16,6 +16,8 @@ final class BirthdayFlowTests: XCTestCase {
         app.buttons["saveBirthday"].tap()
         let row = app.buttons["birthdayRow-Anna"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(["Today", "Next 30 days", "Later"].contains { app.staticTexts[$0].exists })
+        XCTAssertTrue(app.staticTexts["Get birthday reminders"].exists)
         row.tap()
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
@@ -37,6 +39,11 @@ final class BirthdayFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["openSettings"].waitForExistence(timeout: 15))
         app.buttons["openSettings"].tap()
         XCTAssertTrue(app.buttons["removeOffset-7"].waitForExistence(timeout: 5))
+        let update = app.buttons["Update reminders"]
+        for _ in 0..<4 where !update.isHittable { app.swipeUp() }
+        XCTAssertTrue(update.isHittable)
+        update.tap()
+        for _ in 0..<4 where !app.buttons["removeOffset-7"].isHittable { app.swipeDown() }
         app.buttons["removeOffset-7"].tap()
         XCTAssertFalse(app.buttons["removeOffset-7"].exists)
         app.buttons["addReminder"].tap()

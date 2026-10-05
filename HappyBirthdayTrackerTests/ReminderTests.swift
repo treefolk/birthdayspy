@@ -118,13 +118,12 @@ final class ReminderTests: XCTestCase {
         XCTAssertNil(settings.selection.assetName)
     }
 
+    @MainActor
     func testAddBirthdayActionUsesExplicitLabel() {
         XCTAssertEqual(BirthdayListView.addBirthdayTitle, "+ Add birthday")
     }
 
-    func testReminderPromptCopyIsConcise() {
-        XCTAssertEqual("Get birthday reminders", "Get birthday reminders")
-    }
+
 
     @MainActor
     func testEnableRemindersRequestsPermissionDirectly() async throws {
@@ -141,10 +140,9 @@ final class ReminderTests: XCTestCase {
         XCTAssertEqual(occurrence.relativeDescription, "In 89 days")
     }
 
-    func testUpcomingBucketsHaveClearUrgencyLabels() {
-        XCTAssertEqual(["Today", "Next 30 days", "Later"], ["Today", "Next 30 days", "Later"])
-    }
 
+
+    @MainActor
     func testBirthdayRowsOfferExplicitEditAction() {
         XCTAssertEqual(BirthdayListView.editBirthdayTitle, "Edit birthday")
     }
@@ -160,9 +158,66 @@ final class ReminderTests: XCTestCase {
         XCTAssertEqual(ReminderConfiguration.label(for: 7), "7 days before")
     }
 
-    func testReminderStatusUsesSimpleLanguage() {
-        XCTAssertEqual("Reminder status", "Reminder status")
-        XCTAssertEqual("Update reminders", "Update reminders")
+
+
+    @MainActor
+    func testCoordinatorReportsNearestReminderAndCapacity() async throws {
+        let suite = "ReminderStatus.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let container = try ModelContainer(for: Birthday.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let context = ModelContext(container)
+        for index in 0..<40 { context.insert(Birthday(value: .init(name: "Person \(index)", day: 20, month: 10))) }
+        try context.save()
+        let client = FakeNotificationClient()
+        let coordinator = ReminderCoordinator(context: context, settings: ReminderSettings(defaults: defaults), client: client)
+        await coordinator.reconcile()
+        XCTAssertEqual(coordinator.scheduledCount, 60)
+        XCTAssertTrue(coordinator.isLimited)
+        XCTAssertEqual(coordinator.nextReminder, client.pending.values.map(\.fireDate).min())
+        XCTAssertEqual(coordinator.scheduledThrough, client.pending.values.map(\.fireDate).max())
+        XCTAssertNotEqual(coordinator.nextReminder, coordinator.scheduledThrough)
+        client.status = .denied
+        await coordinator.reconcile()
+        XCTAssertNil(coordinator.nextReminder)
+        XCTAssertNil(coordinator.scheduledThrough)
+        XCTAssertFalse(coordinator.isLimited)
+    }
+
+    @MainActor
+    func testPhotoReplacementIgnoresLateTransfer() async {
+        let photo = BirthdayPhotoState(data: Data([0]))
+        var first: CheckedContinuation<Data, Error>?
+        var second: CheckedContinuation<Data, Error>?
+        photo.load { try await withCheckedThrowingContinuation { first = $0 } }
+        for _ in 0..<1000 where first == nil { await Task.yield() }
+        XCTAssertNotNil(first)
+        XCTAssertTrue(photo.isLoading)
+        photo.load { try await withCheckedThrowingContinuation { second = $0 } }
+        for _ in 0..<1000 where second == nil { await Task.yield() }
+        XCTAssertNotNil(second)
+        second?.resume(returning: Data([2]))
+        for _ in 0..<1000 where photo.isLoading { await Task.yield() }
+        XCTAssertEqual(photo.data, Data([2]))
+        first?.resume(returning: Data([1]))
+        for _ in 0..<100 { await Task.yield() }
+        XCTAssertEqual(photo.data, Data([2]))
+        XCTAssertFalse(photo.isLoading)
+    }
+
+    @MainActor
+    func testPhotoRemovalInvalidatesPendingTransfer() async {
+        let photo = BirthdayPhotoState(data: Data([0]))
+        var transfer: CheckedContinuation<Data, Error>?
+        photo.load { try await withCheckedThrowingContinuation { transfer = $0 } }
+        for _ in 0..<1000 where transfer == nil { await Task.yield() }
+        XCTAssertNotNil(transfer)
+        photo.remove()
+        transfer?.resume(returning: Data([1]))
+        for _ in 0..<100 { await Task.yield() }
+        XCTAssertNil(photo.data)
+        XCTAssertFalse(photo.isLoading)
+        XCTAssertNil(photo.errorMessage)
     }
 
     func testEverySelectableBackgroundAssetIsBundled() throws {
