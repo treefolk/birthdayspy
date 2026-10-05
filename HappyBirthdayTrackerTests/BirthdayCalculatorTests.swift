@@ -92,6 +92,20 @@ final class BirthdayCalculatorTests: XCTestCase {
         try context.save()
         XCTAssertTrue(try context.fetch(FetchDescriptor<Birthday>()).isEmpty)
     }
+
+    @MainActor
+    func testPersistenceStoresBirthdayPhotoData() throws {
+        let container = try ModelContainer(for: Birthday.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let photo = Data([1, 2, 3, 4])
+        let value = BirthdayValue(name: "Photo", day: 4, month: 7)
+        let context = container.mainContext
+        context.insert(Birthday(value: value, photoData: photo))
+        try context.save()
+
+        let stored = try XCTUnwrap(context.fetch(FetchDescriptor<Birthday>()).first)
+        XCTAssertEqual(stored.photoData, photo)
+        XCTAssertEqual(stored.value, value)
+    }
     @MainActor
     func testPersistenceSurvivesReopeningStore() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

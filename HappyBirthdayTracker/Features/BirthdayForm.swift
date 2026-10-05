@@ -1,5 +1,7 @@
 import SwiftUI
 import SwiftData
+import PhotosUI
+import UIKit
 
 struct BirthdayForm: View {
     @Environment(\.modelContext) private var context
@@ -13,6 +15,8 @@ struct BirthdayForm: View {
     @State private var yearText: String
     @State private var error: String?
     @State private var confirmDelete = false
+    @State private var photoData: Data?
+    @State private var selectedPhoto: PhotosPickerItem?
     private let id: UUID
 
     init(birthday: Birthday? = nil, onSaved: @escaping () -> Void) {
@@ -24,6 +28,7 @@ struct BirthdayForm: View {
         _day = State(initialValue: birthday?.birthDay ?? 1)
         _includesYear = State(initialValue: birthday?.birthYear != nil)
         _yearText = State(initialValue: birthday?.birthYear.map(String.init) ?? "")
+        _photoData = State(initialValue: birthday?.photoData)
     }
 
     private var value: BirthdayValue {
@@ -50,6 +55,26 @@ struct BirthdayForm: View {
                     TextField("Name", text: $name)
                         .textContentType(.name)
                         .accessibilityIdentifier("birthdayName")
+                }
+                Section("Photo") {
+                    if let photoData, let image = UIImage(data: photoData) {
+                        HStack(spacing: 12) {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 64, height: 64)
+                                .clipShape(.rect(cornerRadius: 12))
+                            Text("Birthday photo")
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Remove", role: .destructive) { self.photoData = nil; selectedPhoto = nil }
+                                .buttonStyle(.borderless)
+                        }
+                    }
+                    PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                        Label(photoData == nil ? "Choose Photo" : "Change Photo", systemImage: "photo")
+                    }
+                    .accessibilityIdentifier("chooseBirthdayPhoto")
                 }
                 Section {
                     Picker("Month", selection: $month) {
@@ -94,6 +119,22 @@ struct BirthdayForm: View {
                 }
             }
             .onChange(of: daysInMonth) { _, maximum in day = min(day, maximum) }
+            .onChange(of: selectedPhoto) { _, item in
+                guard let item else { return }
+                Task {
+                    do {
+                        guard let data = try await item.loadTransferable(type: Data.self),
+                              let image = UIImage(data: data) else {
+                            error = "That photo couldn’t be loaded. Please choose another image."
+                            return
+                        }
+                        let targetSize = CGSize(width: 1024, height: 1024)
+                        let resized = image.preparingThumbnail(of: targetSize) ?? image
+                        photoData = resized.jpegData(compressionQuality: 0.82) ?? data
+                    }
+                    catch { error = "That photo couldn’t be loaded. Please choose another image." }
+                }
+            }
             .confirmationDialog("Delete this birthday?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete Birthday", role: .destructive, action: delete)
                 Button("Cancel", role: .cancel) { }
@@ -106,8 +147,12 @@ struct BirthdayForm: View {
 
     private func save() {
         guard validation == nil else { return }
-        if let birthday { birthday.update(from: value) }
-        else { context.insert(Birthday(value: value)) }
+        if let birthday {
+            birthday.update(from: value)
+            birthday.photoData = photoData
+        } else {
+            context.insert(Birthday(value: value, photoData: photoData))
+        }
         persist()
     }
 

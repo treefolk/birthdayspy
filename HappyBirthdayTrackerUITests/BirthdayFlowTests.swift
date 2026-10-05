@@ -10,6 +10,7 @@ final class BirthdayFlowTests: XCTestCase {
         app.buttons["emptyAddBirthday"].tap()
         let name = app.textFields["birthdayName"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["chooseBirthdayPhoto"].waitForExistence(timeout: 5))
         name.tap()
         name.typeText("Anna")
         app.buttons["saveBirthday"].tap()

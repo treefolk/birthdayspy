@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UIKit
 
 private struct BirthdayGroup: Identifiable {
     let title: String
@@ -80,7 +81,7 @@ struct BirthdayListView: View {
                     Section {
                         ForEach(group.birthdays) { birthday in
                             Button { editing = birthday } label: {
-                                BirthdayRow(value: birthday.value, referenceDate: referenceDate)
+                                BirthdayRow(value: birthday.value, photoData: birthday.photoData, referenceDate: referenceDate)
                             }
                             .buttonStyle(.plain)
                             .contextMenu {
@@ -138,12 +139,14 @@ struct BirthdayListView: View {
 
 private struct BirthdayRow: View {
     let value: BirthdayValue
+    let photoData: Data?
     let referenceDate: Date
 
     var body: some View {
         let calculator = BirthdayCalculator()
         let occurrence = calculator.nextOccurrence(for: value, from: referenceDate)
         HStack(alignment: .center, spacing: 12) {
+            BirthdayPhotoThumbnail(data: photoData, name: value.name)
             VStack(alignment: .leading, spacing: 3) {
                 Text(value.name).font(.headline).foregroundStyle(.primary)
                 Text(calculator.birthdayDescription(for: value)).font(.subheadline).foregroundStyle(.secondary)
@@ -170,6 +173,31 @@ private struct BirthdayRow: View {
 
     @ViewBuilder private func age(_ occurrence: BirthdayOccurrence?) -> some View {
         if let age = occurrence?.turningAge { Text("Turns \(age)").foregroundStyle(.secondary) }
+    }
+}
+
+private struct BirthdayPhotoThumbnail: View {
+    let data: Data?
+    let name: String
+
+    var body: some View {
+        Group {
+            if let data, let image = UIImage(data: data) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Image(systemName: "person.crop.circle")
+                    .resizable()
+                    .scaledToFit()
+                    .padding(10)
+                    .foregroundStyle(.secondary)
+                    .background(.quaternary)
+            }
+        }
+        .frame(width: 52, height: 52)
+        .clipShape(.rect(cornerRadius: 12))
+        .accessibilityLabel("Photo of \(name)")
     }
 }
 
