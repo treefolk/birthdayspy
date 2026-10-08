@@ -3,9 +3,10 @@ import SwiftData
 import UIKit
 
 private struct BirthdayGroup: Identifiable {
+    let month: Int
     let title: String
     let birthdays: [Birthday]
-    var id: String { title }
+    var id: Int { month }
 }
 
 struct BirthdayListView: View {
@@ -22,33 +23,19 @@ struct BirthdayListView: View {
 
     private func onChanged() { Task { await coordinator.reconcile() } }
 
-    private var sortedBirthdays: [Birthday] {
-        let calculator = BirthdayCalculator()
-        let values = birthdays.map { $0.value }
-        let orderedValues = calculator.sorted(values, from: referenceDate)
-        var lookup: [UUID: Birthday] = [:]
-        for birthday in birthdays {
-            lookup[birthday.id] = birthday
-        }
-        var result: [Birthday] = []
-        for value in orderedValues {
-            if let birthday = lookup[value.id] {
-                result.append(birthday)
-            }
-        }
-        return result
-    }
-
     private var groupedBirthdays: [BirthdayGroup] {
-        let groups = Dictionary(grouping: sortedBirthdays) { birthday -> String in
-            let days = BirthdayCalculator().nextOccurrence(for: birthday.value, from: referenceDate)?.daysAway ?? 999
-            if days == 0 { return "Today" }
-            if days <= 30 { return "Next 30 days" }
-            return "Later"
-        }
-        return ["Today", "Next 30 days", "Later"].compactMap { key in
-            guard let birthdays = groups[key] else { return nil }
-            return BirthdayGroup(title: key, birthdays: birthdays)
+        let groups = Dictionary(grouping: birthdays, by: \.birthMonth)
+        let monthNames = BirthdayCalculator().calendar.standaloneMonthSymbols
+        return (1...12).compactMap { month in
+            guard let birthdays = groups[month] else { return nil }
+            let ordered = birthdays.sorted { lhs, rhs in
+                if lhs.birthDay != rhs.birthDay { return lhs.birthDay < rhs.birthDay }
+                let comparison = lhs.name.localizedStandardCompare(rhs.name)
+                return comparison == .orderedSame
+                    ? lhs.id.uuidString < rhs.id.uuidString
+                    : comparison == .orderedAscending
+            }
+            return BirthdayGroup(month: month, title: monthNames[month - 1], birthdays: ordered)
         }
     }
 
