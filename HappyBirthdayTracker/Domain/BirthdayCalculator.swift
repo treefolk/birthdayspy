@@ -95,13 +95,29 @@ struct BirthdayCalculator {
         }
     }
 
-    func birthdayDescription(for value: BirthdayValue) -> String {
+    /// Keep upcoming and already-passed birthdays in separate years of the same month.
+    func groupedByNextMonth(_ values: [BirthdayValue], from reference: Date) -> [[BirthdayValue]] {
+        var groups: [[BirthdayValue]] = []
+        var previousMonth: Date?
+        for value in sorted(values, from: reference) {
+            guard let occurrence = nextOccurrence(for: value, from: reference),
+                  let month = calendar.dateInterval(of: .month, for: occurrence.date)?.start else { continue }
+            if month != previousMonth {
+                groups.append([])
+                previousMonth = month
+            }
+            groups[groups.count - 1].append(value)
+        }
+        return groups
+    }
+
+    func birthdayDescription(for value: BirthdayValue, abbreviated: Bool = false) -> String {
         guard let date = date(year: 2000, month: value.month, day: value.day) else { return "" }
         let formatter = DateFormatter()
         formatter.calendar = calendar
         formatter.locale = calendar.locale ?? .current
         formatter.timeZone = calendar.timeZone
-        formatter.setLocalizedDateFormatFromTemplate("MMMMd")
+        formatter.setLocalizedDateFormatFromTemplate(abbreviated ? "MMMd" : "MMMMd")
         return formatter.string(from: date)
     }
 }

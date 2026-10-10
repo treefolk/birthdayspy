@@ -3,10 +3,10 @@ import SwiftData
 import UIKit
 
 private struct BirthdayGroup: Identifiable {
-    let month: Int
+    let id: Date
     let title: String
+    let monthNumber: Int
     let birthdays: [Birthday]
-    var id: Int { month }
 }
 
 struct BirthdayListView: View {
@@ -24,21 +24,19 @@ struct BirthdayListView: View {
     private func onChanged() { Task { await coordinator.reconcile() } }
 
     private var groupedBirthdays: [BirthdayGroup] {
-        let groups = Dictionary(grouping: birthdays, by: \.birthMonth)
-        let calendar = BirthdayCalculator().calendar
-        let monthNames = calendar.standaloneMonthSymbols
-        let currentMonth = calendar.component(.month, from: referenceDate)
-        let monthOrder = (0..<12).map { (currentMonth - 1 + $0) % 12 + 1 }
-        return monthOrder.compactMap { month in
-            guard let birthdays = groups[month] else { return nil }
-            let ordered = birthdays.sorted { lhs, rhs in
-                if lhs.birthDay != rhs.birthDay { return lhs.birthDay < rhs.birthDay }
-                let comparison = lhs.name.localizedStandardCompare(rhs.name)
-                return comparison == .orderedSame
-                    ? lhs.id.uuidString < rhs.id.uuidString
-                    : comparison == .orderedAscending
-            }
-            return BirthdayGroup(month: month, title: monthNames[month - 1], birthdays: ordered)
+        let calculator = BirthdayCalculator()
+        let byID = Dictionary(uniqueKeysWithValues: birthdays.map { ($0.id, $0) })
+        return calculator.groupedByNextMonth(birthdays.map(\.value), from: referenceDate).compactMap { values in
+            guard let first = values.first,
+                  let occurrence = calculator.nextOccurrence(for: first, from: referenceDate),
+                  let month = calculator.calendar.dateInterval(of: .month, for: occurrence.date)?.start else { return nil }
+            let monthNumber = calculator.calendar.component(.month, from: month)
+            return BirthdayGroup(
+                id: month,
+                title: calculator.calendar.standaloneMonthSymbols[monthNumber - 1],
+                monthNumber: monthNumber,
+                birthdays: values.compactMap { byID[$0.id] }
+            )
         }
     }
 
@@ -74,6 +72,8 @@ struct BirthdayListView: View {
                                 BirthdayRow(value: birthday.value, photoData: birthday.photoData, referenceDate: referenceDate)
                             }
                             .buttonStyle(.plain)
+                            .listRowBackground(Rectangle().fill(.regularMaterial))
+                            .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
                             .contextMenu {
                                 Button(Self.editBirthdayTitle, systemImage: "pencil") { editing = birthday }
                             }
@@ -82,7 +82,13 @@ struct BirthdayListView: View {
                     } header: {
                         Text(group.title)
                             .font(.headline)
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(Color(uiColor: .label))
+                            .textCase(nil)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 2)
+                            .background(.regularMaterial, in: Capsule())
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("birthdayMonth-\(group.monthNumber)")
                     }
                 }
             }
@@ -92,7 +98,7 @@ struct BirthdayListView: View {
     var body: some View {
         NavigationStack {
             mainContent
-            .softBirthdayBackground()
+            .softBirthdayBackground(subdued: true)
             .navigationTitle("Birthdays")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -139,7 +145,7 @@ private struct BirthdayRow: View {
             BirthdayPhotoThumbnail(data: photoData, name: value.name)
             VStack(alignment: .leading, spacing: 3) {
                 Text(value.name).font(.headline).foregroundStyle(.primary)
-                Text(calculator.birthdayDescription(for: value)).font(.subheadline).foregroundStyle(.secondary)
+                Text(calculator.birthdayDescription(for: value, abbreviated: true)).font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 3) {
@@ -147,7 +153,7 @@ private struct BirthdayRow: View {
                 age(occurrence)
             }.font(.subheadline)
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -162,7 +168,7 @@ private struct BirthdayRow: View {
     }
 
     @ViewBuilder private func age(_ occurrence: BirthdayOccurrence?) -> some View {
-        if let age = occurrence?.turningAge { Text("Turns \(age)").foregroundStyle(.secondary) }
+        if let age = occurrence?.turningAge { Text("Turning \(age)").foregroundStyle(.secondary) }
     }
 }
 

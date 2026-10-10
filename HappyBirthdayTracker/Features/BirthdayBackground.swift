@@ -5,8 +5,6 @@ enum BackgroundChoice: String, CaseIterable, Identifiable {
     static let storageKey = "selectedBackground.v1"
 
     case softGlow
-    case softPaper
-    case pastelWatercolor
     case birthdayCartoon
     case japaneseKawaii
     case retroPop
@@ -23,8 +21,6 @@ enum BackgroundChoice: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .softGlow: "Soft Glow"
-        case .softPaper: "Soft Paper"
-        case .pastelWatercolor: "Watercolor"
         case .birthdayCartoon: "Birthday Cartoon"
         case .japaneseKawaii: "Japanese Kawaii"
         case .retroPop: "Retro Pop"
@@ -41,8 +37,6 @@ enum BackgroundChoice: String, CaseIterable, Identifiable {
     var assetName: String? {
         switch self {
         case .softGlow: nil
-        case .softPaper: "BackgroundSoftPaper"
-        case .pastelWatercolor: "BackgroundPastelWatercolor"
         case .birthdayCartoon: "BackgroundBirthdayCartoon"
         case .japaneseKawaii: "BackgroundJapaneseKawaii"
         case .retroPop: "BackgroundRetroPop"
@@ -122,12 +116,14 @@ struct BackgroundArtwork: View {
 }
 
 private struct BirthdayBackground: View {
+    var subdued = false
     @Environment(BackgroundSettings.self) private var settings
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
 
     private var overlayOpacity: Double {
         guard settings.selection != .softGlow else { return 0 }
+        if subdued { return colorScheme == .dark ? 0.72 : 0.62 }
         if contrast == .increased { return 0.42 }
         if colorScheme == .light { return 0.18 }
         if settings.selection.isDarkArtwork {
@@ -160,9 +156,9 @@ private struct BirthdayBackground: View {
 }
 
 extension View {
-    func softBirthdayBackground() -> some View {
+    func softBirthdayBackground(subdued: Bool = false) -> some View {
         scrollContentBackground(.hidden)
-            .background { BirthdayBackground() }
+            .background { BirthdayBackground(subdued: subdued) }
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarBackground(.regularMaterial, for: .navigationBar)
     }

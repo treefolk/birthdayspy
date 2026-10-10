@@ -33,7 +33,11 @@ final class BirthdayFlowTests: XCTestCase {
         app.buttons["saveBirthday"].tap()
         let row = app.buttons["birthdayRow-Anna"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts[Calendar(identifier: .gregorian).standaloneMonthSymbols[Calendar.current.component(.month, from: .now) - 1]].exists)
+        XCTAssertTrue(app.staticTexts["birthdayMonth-1"].exists)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Birthday list"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
         XCTAssertTrue(app.staticTexts["Get birthday reminders"].exists)
         row.tap()
         XCTAssertTrue(name.waitForExistence(timeout: 5))

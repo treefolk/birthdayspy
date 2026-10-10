@@ -68,6 +68,16 @@ final class BirthdayCalculatorTests: XCTestCase {
         XCTAssertEqual(calculator.sorted([passed, january, december], from: try date(2025, 12, 30)).map(\.id), [december.id, january.id, passed.id])
     }
 
+    func testMonthGroupsStartWithNextBirthdayAndSeparatePassedDates() throws {
+        let passed = BirthdayValue(name: "Passed", day: 1, month: 10)
+        let today = BirthdayValue(name: "Today", day: 10, month: 10)
+        let upcoming = BirthdayValue(name: "Upcoming", day: 20, month: 10)
+        let november = BirthdayValue(name: "November", day: 2, month: 11)
+        let january = BirthdayValue(name: "January", day: 1, month: 1)
+        let groups = calculator.groupedByNextMonth([passed, november, january, upcoming, today], from: try date(2026, 10, 10))
+        XCTAssertEqual(groups.map { $0.map(\.id) }, [[today.id, upcoming.id], [november.id], [january.id], [passed.id]])
+    }
+
     func testDaysAcrossDaylightSavingAndTimeZones() throws {
         for zone in ["Europe/Zurich", "America/New_York", "Pacific/Auckland"] {
             let local = BirthdayCalculator(timeZone: try XCTUnwrap(TimeZone(identifier: zone)))

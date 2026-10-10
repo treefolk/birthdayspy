@@ -220,6 +220,17 @@ final class ReminderTests: XCTestCase {
         XCTAssertNil(photo.errorMessage)
     }
 
+    @MainActor
+    func testRemovedBackgroundSelectionsFallBackToSoftGlow() throws {
+        let suite = "RemovedBackgroundTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        for removed in ["softPaper", "pastelWatercolor"] {
+            defaults.set(removed, forKey: BackgroundChoice.storageKey)
+            XCTAssertEqual(BackgroundSettings(defaults: defaults).selection, .softGlow)
+        }
+    }
+
     func testEverySelectableBackgroundAssetIsBundled() throws {
         for choice in BackgroundChoice.allCases {
             guard let assetName = choice.assetName else { continue }
