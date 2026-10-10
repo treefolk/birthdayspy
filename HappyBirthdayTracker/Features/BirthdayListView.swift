@@ -25,8 +25,11 @@ struct BirthdayListView: View {
 
     private var groupedBirthdays: [BirthdayGroup] {
         let groups = Dictionary(grouping: birthdays, by: \.birthMonth)
-        let monthNames = BirthdayCalculator().calendar.standaloneMonthSymbols
-        return (1...12).compactMap { month in
+        let calendar = BirthdayCalculator().calendar
+        let monthNames = calendar.standaloneMonthSymbols
+        let currentMonth = calendar.component(.month, from: referenceDate)
+        let monthOrder = (0..<12).map { (currentMonth - 1 + $0) % 12 + 1 }
+        return monthOrder.compactMap { month in
             guard let birthdays = groups[month] else { return nil }
             let ordered = birthdays.sorted { lhs, rhs in
                 if lhs.birthDay != rhs.birthDay { return lhs.birthDay < rhs.birthDay }
