@@ -19,7 +19,9 @@ A small native iPhone and iPad app for keeping birthdays and receiving local rem
 - `HappyBirthdayTrackerTests`: deterministic business and persistence tests.
 - `HappyBirthdayTrackerUITests`: focused user journeys using isolated test storage.
 
-The Settings screen includes a background gallery with the original adaptive gradient and twelve illustrated designs. The selection is stored locally and applied to the list, forms, and settings. Bundled copies are JPEG-optimized while the original generated PNG files remain in `Backgrounds/` for future design work.
+The Settings screen includes a background gallery with the original adaptive gradient, ten illustrated designs, and the option to add your own photo. Custom photos can be replaced or removed and are saved locally. The selection is stored locally and applied to the list, forms, and settings. Bundled copies are JPEG-optimized while the original generated PNG files remain in `Backgrounds/` for future design work.
+
+Tap the question mark beside Settings to open **What’s New**, which lists every app version with the latest first. Whenever `MARKETING_VERSION` is bumped, add a short entry at the top of `VersionHistory.entries` in `HappyBirthdayTracker/Features/VersionHistoryView.swift`. A unit test checks that the latest entry matches the app version, versions are unique and ordered, and descriptions are present.
 
 Birthdays use the Gregorian calendar and current device time zone, even if the device uses another display calendar. February 29 is observed on February 28 in non-leap years. The original month/day remains stored and displayed. “Turns N” refers to the next birthday, including today. Unknown birth years produce no age label. Future birth dates are rejected.
 

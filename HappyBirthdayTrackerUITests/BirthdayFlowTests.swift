@@ -2,6 +2,38 @@ import XCTest
 
 final class BirthdayFlowTests: XCTestCase {
     @MainActor
+    func testVersionHistoryOpensShowsNewestFirstAndCloses() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing"]
+        app.launch()
+        let history = app.buttons["openVersionHistory"]
+        XCTAssertTrue(history.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["openSettings"].exists)
+        history.tap()
+        XCTAssertTrue(app.navigationBars["What’s New"].waitForExistence(timeout: 5))
+        let list = app.collectionViews["versionHistoryList"]
+        let versions = ["1.3.1", "1.3", "1.2", "1.1", "1.0"]
+        var previousY: CGFloat = -1
+        for (index, version) in versions.enumerated() {
+            let header = app.staticTexts["versionHeader-\(version)"]
+            for _ in 0..<4 where !header.isHittable { list.swipeUp() }
+            XCTAssertTrue(header.exists)
+            XCTAssertTrue(app.staticTexts["versionDescription-\(version)"].exists)
+            // Headers can scroll, so ordering is additionally verified by the unit test.
+            if index < 2 {
+                XCTAssertGreaterThan(header.frame.minY, previousY)
+                previousY = header.frame.minY
+            }
+        }
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Version history"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        app.buttons["closeVersionHistory"].tap()
+        XCTAssertTrue(history.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testBackupControlsAvailable() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing"]

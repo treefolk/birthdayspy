@@ -307,6 +307,17 @@ final class ReminderTests: XCTestCase {
         XCTAssertNil(blocked.customImageData)
     }
 
+    func testVersionHistoryMatchesAppVersionAndKeepsNewestFirst() throws {
+        let entries = VersionHistory.entries
+        XCTAssertFalse(entries.isEmpty)
+        XCTAssertEqual(entries.first?.version, try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String))
+        XCTAssertEqual(Set(entries.map(\.version)).count, entries.count)
+        XCTAssertTrue(entries.allSatisfy { !$0.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+        let versions = entries.map(\.version)
+        XCTAssertEqual(versions, versions.sorted { $0.compare($1, options: .numeric) == .orderedDescending })
+        XCTAssertTrue(Set(["1.0", "1.1", "1.2"]).isSubset(of: Set(versions)))
+    }
+
     func testEverySelectableBackgroundAssetIsBundled() throws {
         for choice in BackgroundChoice.allCases {
             guard let assetName = choice.assetName else { continue }

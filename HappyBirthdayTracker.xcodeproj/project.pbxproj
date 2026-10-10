@@ -25,6 +25,7 @@
 		F08AD9F6FF876E83FE645AFB /* HappyBirthdayTracker/Notifications/ReminderSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E9A34920F8F1CD1D1269C5D /* HappyBirthdayTracker/Notifications/ReminderSettings.swift */; };
 		FD3B57CC0A6E42D58482290F /* HappyBirthdayTrackerTests/ReminderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6D318B2B3A40E7006E4565E /* HappyBirthdayTrackerTests/ReminderTests.swift */; };
 		FD9B9612ECBF82F98199FACB /* HappyBirthdayTrackerUITests/BirthdayFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CF6F0876E5452BDFF9E09A /* HappyBirthdayTrackerUITests/BirthdayFlowTests.swift */; };
+		ABD100000000000000000002 /* VersionHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABD100000000000000000001 /* VersionHistoryView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -66,6 +67,7 @@
 		EC91B4195E1B3191140AD0D4 /* HappyBirthdayTracker/Resources/PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = HappyBirthdayTracker/Resources/PrivacyInfo.xcprivacy; sourceTree = SOURCE_ROOT; };
 		FBECF312A1DB04757B314856 /* HappyBirthdayTracker/Domain/ReminderPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HappyBirthdayTracker/Domain/ReminderPlanner.swift; sourceTree = SOURCE_ROOT; };
 		FFFD3C8029E6EC4A89153AAA /* HappyBirthdayTracker/Features/SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HappyBirthdayTracker/Features/SettingsView.swift; sourceTree = SOURCE_ROOT; };
+		ABD100000000000000000001 /* VersionHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HappyBirthdayTracker/Features/VersionHistoryView.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -98,6 +100,7 @@
 			children = (
 				ABC100000000000000000001 /* HappyBirthdayTracker/Persistence/BirthdayBackup.swift */,
 				AAB100000000000000000001 /* HappyBirthdayTracker/Features/BirthdayBackground.swift */,
+				ABD100000000000000000001 /* VersionHistoryView.swift */,
 				3049D0C45312104B55B1BAF2 /* HappyBirthdayTracker/App/HappyBirthdayTrackerApp.swift */,
 				CA6598FC7A204CD96436C857 /* HappyBirthdayTracker/Domain/BirthdayCalculator.swift */,
 				FBECF312A1DB04757B314856 /* HappyBirthdayTracker/Domain/ReminderPlanner.swift */,
@@ -277,6 +280,7 @@
 			files = (
 				ABC100000000000000000002 /* HappyBirthdayTracker/Persistence/BirthdayBackup.swift in Sources */,
 				AAB100000000000000000002 /* HappyBirthdayTracker/Features/BirthdayBackground.swift in Sources */,
+				ABD100000000000000000002 /* VersionHistoryView.swift in Sources */,
 				2FF1909A4D8407BA1C8310E8 /* HappyBirthdayTracker/App/HappyBirthdayTrackerApp.swift in Sources */,
 				209FAFC6F958F1800138A9E3 /* HappyBirthdayTracker/Domain/BirthdayCalculator.swift in Sources */,
 				031C62D6F4A31A3D808C413F /* HappyBirthdayTracker/Domain/ReminderPlanner.swift in Sources */,
@@ -324,7 +328,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3.1;
 				ONLY_ACTIVE_ARCH = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.HappyBirthdayTrackerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -352,7 +356,7 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3.1;
 				ONLY_ACTIVE_ARCH = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = com.vitalii.HappyBirthdayTracker;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -371,7 +375,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3.1;
 				ONLY_ACTIVE_ARCH = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.HappyBirthdayTrackerUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -401,7 +405,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3.1;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.HappyBirthdayTrackerUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -429,7 +433,7 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3.1;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.vitalii.HappyBirthdayTracker;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -459,7 +463,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3.1;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.HappyBirthdayTrackerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";

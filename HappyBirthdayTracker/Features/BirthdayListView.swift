@@ -19,6 +19,7 @@ struct BirthdayListView: View {
     @State private var referenceDate = Date.now
     let coordinator: ReminderCoordinator
     @State private var showingSettings = false
+    @State private var showingVersionHistory = false
     @AppStorage("reminderPromptDismissed.v1") private var reminderPromptDismissed = false
 
     private func onChanged() { Task { await coordinator.reconcile() } }
@@ -101,9 +102,11 @@ struct BirthdayListView: View {
             .softBirthdayBackground(subdued: true)
             .navigationTitle("Birthdays")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItemGroup(placement: .topBarLeading) {
                     Button("Settings", systemImage: "gearshape") { showingSettings = true }
                         .accessibilityIdentifier("openSettings")
+                    Button("Version history", systemImage: "questionmark.circle") { showingVersionHistory = true }
+                        .accessibilityIdentifier("openVersionHistory")
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button(Self.addBirthdayTitle, systemImage: "plus") { showingAdd = true }
@@ -111,6 +114,7 @@ struct BirthdayListView: View {
                 }
             }
             .sheet(isPresented: $showingSettings) { SettingsView(coordinator: coordinator) }
+            .sheet(isPresented: $showingVersionHistory) { VersionHistoryView() }
             .safeAreaInset(edge: .bottom) {
                 if coordinator.errorMessage != nil {
                     Button("Reminders need attention", systemImage: "exclamationmark.triangle") { showingSettings = true }
