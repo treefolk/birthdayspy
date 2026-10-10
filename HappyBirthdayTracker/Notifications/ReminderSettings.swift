@@ -20,3 +20,16 @@ final class ReminderSettings {
         if let data = try? JSONEncoder().encode(self.configuration) { defaults.set(data, forKey: Self.key) }
     }
 }
+
+/// A UTC reference date keeps every selectable clock time available, including on DST days.
+enum ReminderTimeEditor {
+    static var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        return calendar
+    }
+    static func date(for configuration: ReminderConfiguration) -> Date {
+        calendar.date(from: DateComponents(year: 2000, month: 1, day: 1,
+                                           hour: configuration.hour, minute: configuration.minute))!
+    }
+}

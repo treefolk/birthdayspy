@@ -19,6 +19,7 @@ struct SettingsView: View {
     @State private var pendingBackup: BirthdayBackup?
     @State private var preview: BackupPreview?
     @State private var backupMessage: String?
+    @State private var backupBusy = false
 
     private var configuration: ReminderConfiguration { coordinator.settings.configuration }
     private var newOffset: Int? {
@@ -28,10 +29,9 @@ struct SettingsView: View {
 
     private var notificationTime: Binding<Date> {
         Binding {
-            let calendar = BirthdayCalculator().calendar
-            return calendar.date(bySettingHour: configuration.hour, minute: configuration.minute, second: 0, of: .now) ?? .now
+            return ReminderTimeEditor.date(for: configuration)
         } set: { date in
-            let calendar = BirthdayCalculator().calendar
+            let calendar = ReminderTimeEditor.calendar
             var updated = configuration
             updated.hour = calendar.component(.hour, from: date)
             updated.minute = calendar.component(.minute, from: date)
@@ -74,6 +74,8 @@ struct SettingsView: View {
                 }
                 Section {
                     DatePicker("Notification time", selection: notificationTime, displayedComponents: .hourAndMinute)
+                        .environment(\.timeZone, .gmt)
+                        .environment(\.calendar, ReminderTimeEditor.calendar)
                         .accessibilityIdentifier("notificationTime")
                 } footer: {
                     Text("Uses your device’s time zone. Reopen the app after traveling to update reminders. If a time doesn’t exist during a daylight-saving change, the next valid time is used.")
@@ -120,16 +122,23 @@ struct SettingsView: View {
                 if case .failure(let error) = result { backupMessage = error.localizedDescription }
             }
             .fileImporter(isPresented: $showingImport, allowedContentTypes: [.json]) { result in
-                do {
-                    let url = try result.get()
-                    let access = url.startAccessingSecurityScopedResource()
-                    defer { if access { url.stopAccessingSecurityScopedResource() } }
-                    let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                    guard size <= BirthdayBackup.maximumBytes else { throw BackupError.invalid("Backup exceeds the 100 MB limit.") }
-                    let backup = try BirthdayBackup.decode(Data(contentsOf: url))
-                    preview = try BackupStore.preview(backup, context: context)
-                    pendingBackup = backup
-                } catch { backupMessage = error.localizedDescription }
+                backupBusy = true
+                Task { @MainActor in
+                    defer { backupBusy = false }
+                    do {
+                        let url = try result.get()
+                        let backup = try await Task.detached {
+                            let access = url.startAccessingSecurityScopedResource()
+                            defer { if access { url.stopAccessingSecurityScopedResource() } }
+                            let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                            guard size <= BirthdayBackup.maximumBytes else { throw BackupError.invalid("Backup exceeds the 100 MB limit.") }
+                            return try BirthdayBackup.decode(Data(contentsOf: url))
+                        }.value
+                        let existing = try BackupStore.export(context: context).birthdays
+                        preview = await Task.detached { BackupPreview(backup: backup, existing: existing) }.value
+                        pendingBackup = backup
+                    } catch { backupMessage = error.localizedDescription }
+                }
             }
             .sheet(isPresented: Binding(get: { pendingBackup != nil }, set: { if !$0 { pendingBackup = nil; preview = nil } })) { importPreview }
             .alert("Backup", isPresented: Binding(get: { backupMessage != nil }, set: { if !$0 { backupMessage = nil } })) {
@@ -141,14 +150,21 @@ struct SettingsView: View {
 
     private var backupSection: some View {
         Section {
+            if backupBusy { ProgressView("Preparing backup…") }
             Button("Export Backup", systemImage: "square.and.arrow.up") {
-                do {
-                    exportDocument = BackupDocument(data: try BackupStore.export(context: context).encoded())
-                    showingExport = true
-                } catch { backupMessage = error.localizedDescription }
-            }.accessibilityIdentifier("exportBackup")
+                backupBusy = true
+                Task { @MainActor in
+                    defer { backupBusy = false }
+                    do {
+                        let backup = try BackupStore.export(context: context)
+                        let data = try await Task.detached { try backup.encoded() }.value
+                        exportDocument = BackupDocument(data: data)
+                        showingExport = true
+                    } catch { backupMessage = error.localizedDescription }
+                }
+            }.disabled(backupBusy).accessibilityIdentifier("exportBackup")
             Button("Import Backup", systemImage: "square.and.arrow.down") { showingImport = true }
-                .accessibilityIdentifier("importBackup")
+                .disabled(backupBusy).accessibilityIdentifier("importBackup")
         } header: { Text("Backup & Restore") } footer: {
             Text("Save birthdays and photos to a JSON file in Files. Import adds new birthdays and keeps existing entries and photos. Reminder and appearance settings stay as they are. Backups contain personal information and are not encrypted; choose where you store or share them. The app does not upload your data.")
         }
@@ -157,6 +173,7 @@ struct SettingsView: View {
     private var importPreview: some View {
         NavigationStack {
             List {
+                if backupBusy { ProgressView("Importing birthdays…") }
                 if let preview {
                     Section("Import summary") {
                         Text("\(preview.additions.count) birthdays to add")
@@ -174,24 +191,29 @@ struct SettingsView: View {
                     }
                 }
             }
+            .interactiveDismissDisabled(backupBusy)
             .navigationTitle("Import Preview")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { pendingBackup = nil; preview = nil }
+                    Button("Cancel") { pendingBackup = nil; preview = nil }.disabled(backupBusy)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Import") {
                         guard let backup = pendingBackup else { return }
-                        do {
-                            let result = try BackupStore.restore(backup, context: context)
-                            pendingBackup = nil; preview = nil
-                            backupMessage = "Added \(result.additions.count) birthdays. Skipped \(result.duplicates.count) duplicates."
-                            Task { await coordinator.reconcile() }
-                        } catch {
-                            pendingBackup = nil; preview = nil
-                            backupMessage = "No birthdays were imported. \(error.localizedDescription)"
+                        backupBusy = true
+                        Task { @MainActor in
+                            defer { backupBusy = false }
+                            do {
+                                let result = try await BackupStore.restoreAsync(backup, context: context)
+                                pendingBackup = nil; preview = nil
+                                backupMessage = "Added \(result.additions.count) birthdays. Skipped \(result.duplicates.count) duplicates."
+                                Task { await coordinator.reconcile() }
+                            } catch {
+                                pendingBackup = nil; preview = nil
+                                backupMessage = "No birthdays were imported. \(error.localizedDescription)"
+                            }
                         }
-                    }.disabled(preview?.additions.isEmpty != false)
+                    }.disabled(backupBusy || preview?.additions.isEmpty != false)
                     .accessibilityIdentifier("confirmImportBackup")
                 }
             }

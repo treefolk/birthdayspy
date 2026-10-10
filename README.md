@@ -86,7 +86,7 @@ Tests use fixed reference dates rather than the system clock for business logic.
 
 Open **Settings → Enable Reminders** to request notification access. The app asks only after this action. If access is denied, birthdays remain usable and Settings offers a link to iOS Settings. You can configure any unique whole-day offsets from 0 through 365 and one shared time; defaults are 7 and 1 days before, at 09:00. Removing every offset disables reminders.
 
-The planner considers birthdays in the current and following two calendar years, selects the nearest **60** future reminders globally, and submits one-time calendar triggers. This avoids incorrect leap-day recurrence, stale ages, and overrunning the notification budget. Request IDs contain the birthday UUID, occurrence year, and offset. Every save, delete, setting change, app activation, and significant clock/time-zone change reconciles the queue. Reconciliation is serialized so overlapping changes cannot leave an older queue installed last.
+The planner considers birthdays in the current and following two calendar years, selects the nearest **60** future reminders globally, and submits one-time calendar triggers. This avoids incorrect leap-day recurrence, stale ages, and overrunning the notification budget. Request IDs contain the birthday UUID, occurrence year, and offset. Every save, delete, setting change, app activation, and significant clock/time-zone change reconciles the queue. Unchanged requests are retained; changed requests replace the same identifier, and scheduling failures report the remaining queue. Reconciliation is serialized so overlapping changes cannot leave an older queue installed last.
 
 **Open the app regularly to replenish reminders.** iOS does not run the app automatically when a local reminder fires. With many birthdays or offsets, the queue may cover less than a year; Settings shows the last queued reminder and whether the budget was reached. An app that remains closed indefinitely cannot guarantee reminders every year. No unreliable background refresh is promised. After traveling, reopen the app to reschedule at the chosen local time; until then queued requests retain their previously calculated instants.
 
@@ -120,16 +120,16 @@ Before publishing, replace the placeholder bundle ID, choose your signing team, 
 - No widgets, watch app, sharing, backend, push notifications, analytics, ads, or paid features.
 - Reminder replenishment requires reopening the app; delivery is ultimately controlled by iOS.
 - Gregorian birthday entry and English UI text; full localization is not included.
-- Settings → Export Backup saves a versioned JSON file containing birthdays, stable IDs, optional birth years, and photos. Import Backup validates the entire file (100 MB maximum), then previews additions and skipped duplicates before confirmation. Matching IDs, or matching names (case-insensitive with surrounding whitespace removed) plus day/month/year, are skipped. The first matching entry in a file wins. Existing entries and photos are never overwritten. Imports save together and refresh reminders using the current reminder settings. Reminder and appearance settings are not included.
+- Settings → Export Backup saves a versioned JSON file containing birthdays, stable IDs, optional birth years, and photos. Import Backup validates the entire file (100 MB maximum), then previews additions and skipped duplicates before confirmation. File reading, JSON processing, and photo validation run off the UI thread with progress feedback. Matching IDs, or matching names (case-insensitive with surrounding whitespace removed) plus day/month/year, are skipped. The first matching entry in a file wins. Existing entries and photos are never overwritten. Imports save together and refresh reminders using the current reminder settings. Reminder and appearance settings are not included.
 - Backup files are not encrypted. Choose a trusted location in Files; the app never uploads them. Uninstalling the app removes its local data, so export first if you need to restore later.
 
 ## Verification
 
 Verified with Xcode 16.2 and an iOS 18.3.1 iPhone simulator:
 
-- 21 unit/integration tests: birthday validation, occurrence/age, sorting, leap-day policy, daylight saving, reminder offsets/time/capacity, settings and background persistence, reconciliation/cancellation, and SwiftData CRUD plus reopening an on-disk store.
-- 3 UI tests: add/edit/delete a birthday, add/remove reminder offsets, and select an illustrated background.
-- Release build for generic iOS devices with signing disabled for compilation verification.
+- 46 unit/integration tests: birthday validation, occurrence/age, sorting, leap-day policy, daylight saving, reminder offsets/time/capacity, settings and background persistence, reconciliation/cancellation, and SwiftData CRUD plus reopening an on-disk store.
+- 7 UI tests: add/edit/delete a birthday, preserve February 29 while typing a birth year, add/remove reminder offsets, select an illustrated background, cancel custom photo selection, access backup controls, and browse version history.
+- Version 1.3.2 Release build for a generic iOS Simulator; earlier verification also covered generic iOS devices with signing disabled.
 - Release binary checked for absence of the DEBUG-only notification preview and test launch switch.
 
 For local verification, run `./Scripts/verify.sh`. Override `DESTINATION` if your simulator has a different name. Physical-device signing and real notification delivery should be checked on your own iPhone before publishing.

@@ -6,7 +6,7 @@ import UserNotifications
 protocol NotificationClient {
     func authorizationStatus() async -> UNAuthorizationStatus
     func requestPermission() async throws -> Bool
-    func pendingIdentifiers() async -> [String]
+    func pendingReminders() async -> [PlannedReminder]
     func removePending(_ identifiers: [String])
     func removeDelivered(_ identifiers: [String])
     func deliveredIdentifiers() async -> [String]
@@ -29,9 +29,18 @@ final class SystemNotificationClient: NotificationClient {
             }
         }
     }
-    func pendingIdentifiers() async -> [String] {
+    func pendingReminders() async -> [PlannedReminder] {
         await withCheckedContinuation { continuation in
-            center.getPendingNotificationRequests { continuation.resume(returning: $0.map(\.identifier)) }
+            center.getPendingNotificationRequests { requests in
+                continuation.resume(returning: requests.compactMap { request in
+                    guard request.identifier.hasPrefix(ReminderPlanner.identifierPrefix),
+                          let uuid = request.identifier.split(separator: ".").dropFirst().first.flatMap({ UUID(uuidString: String($0)) }),
+                          let trigger = request.trigger as? UNCalendarNotificationTrigger,
+                          let fireDate = trigger.nextTriggerDate() else { return nil }
+                    return PlannedReminder(id: request.identifier, birthdayID: uuid, fireDate: fireDate,
+                                           title: request.content.title, body: request.content.body)
+                })
+            }
         }
     }
     func deliveredIdentifiers() async -> [String] {
@@ -84,18 +93,21 @@ struct NotificationService {
 
     func reconcile(birthdays: [BirthdayValue], configuration: ReminderConfiguration, now: Date,
                    timeZone: TimeZone = .current) async throws -> ReminderPlan {
-        let existing = await client.pendingIdentifiers()
-        client.removePending(existing.filter { $0.hasPrefix(ReminderPlanner.identifierPrefix) })
-        let delivered = await client.deliveredIdentifiers()
-        // Delivered reminders are one-shot records. Clear all managed records before
-        // rebuilding the queue so edits to a birthday cannot leave stale alerts visible.
-        client.removeDelivered(delivered.filter { $0.hasPrefix(ReminderPlanner.identifierPrefix) })
+        let existing = await client.pendingReminders()
         let status = await client.authorizationStatus()
-        guard [.authorized, .provisional, .ephemeral].contains(status) else {
-            return ReminderPlan(reminders: [], isLimited: false)
+        let plan = [.authorized, .provisional, .ephemeral].contains(status)
+            ? ReminderPlanner(timeZone: timeZone).plan(birthdays: birthdays, configuration: configuration, now: now)
+            : ReminderPlan(reminders: [], isLimited: false)
+        let desiredIDs = Set(plan.reminders.map(\.id))
+        // Remove obsolete requests first to stay within the notification budget.
+        // Keep unchanged requests, and replace changed requests using the same identifier.
+        client.removePending(existing.filter { !desiredIDs.contains($0.id) }.map(\.id))
+        let delivered = await client.deliveredIdentifiers()
+        client.removeDelivered(delivered.filter { $0.hasPrefix(ReminderPlanner.identifierPrefix) })
+        let byID = Dictionary(uniqueKeysWithValues: existing.map { ($0.id, $0) })
+        for reminder in plan.reminders where byID[reminder.id] != reminder {
+            try await client.add(reminder)
         }
-        let plan = ReminderPlanner(timeZone: timeZone).plan(birthdays: birthdays, configuration: configuration, now: now)
-        for reminder in plan.reminders { try await client.add(reminder) }
         return plan
     }
 }

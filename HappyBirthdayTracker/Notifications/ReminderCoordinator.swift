@@ -51,10 +51,11 @@ final class ReminderCoordinator {
                 isLimited = plan.isLimited
                 errorMessage = nil
             } catch {
-                scheduledCount = 0
-                nextReminder = nil
+                let pending = await client.pendingReminders().sorted { $0.fireDate < $1.fireDate }
+                scheduledCount = pending.count
+                nextReminder = pending.first?.fireDate
                 isLimited = false
-                scheduledThrough = nil
+                scheduledThrough = pending.last?.fireDate
                 errorMessage = "Couldn’t update reminders. Your birthdays are saved. Please retry. \(error.localizedDescription)"
             }
         }

@@ -43,7 +43,7 @@ struct BirthdayForm: View {
 
     private var daysInMonth: Int {
         let calculator = BirthdayCalculator()
-        guard let date = calculator.date(year: includesYear ? (Int(yearText) ?? 2000) : 2000, month: month, day: 1),
+        guard let date = calculator.date(year: 2000, month: month, day: 1),
               let range = calculator.calendar.range(of: .day, in: .month, for: date) else { return 31 }
         return range.count
     }

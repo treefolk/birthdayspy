@@ -4,7 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
-struct BackupEntry: Codable, Equatable {
+struct BackupEntry: Codable, Equatable, Sendable {
     let id: UUID
     let name: String
     let day: Int
@@ -23,7 +23,7 @@ struct BackupEntry: Codable, Equatable {
     }
 }
 
-struct BirthdayBackup: Codable {
+struct BirthdayBackup: Codable, Sendable {
     let format: String
     let version: Int
     let birthdays: [BackupEntry]
@@ -44,10 +44,15 @@ struct BirthdayBackup: Codable {
         let backup: BirthdayBackup
         do { backup = try JSONDecoder().decode(Self.self, from: data) }
         catch { throw BackupError.invalid("Choose a valid Happy Birthday Tracker JSON backup.") }
-        guard backup.format == "HappyBirthdayTracker", backup.version == 1 else {
+        try backup.validate(now: now)
+        return backup
+    }
+
+    func validate(now: Date = .now) throws {
+        guard format == "HappyBirthdayTracker", version == 1 else {
             throw BackupError.invalid("This backup format or version isn’t supported.")
         }
-        for (index, entry) in backup.birthdays.enumerated() {
+        for (index, entry) in birthdays.enumerated() {
             if let message = BirthdayCalculator().validationMessage(for: entry.value, now: now) {
                 throw BackupError.invalid("Birthday \(index + 1): \(message)")
             }
@@ -55,7 +60,6 @@ struct BirthdayBackup: Codable {
                 throw BackupError.invalid("Birthday \(index + 1) contains an unreadable photo.")
             }
         }
-        return backup
     }
 }
 
@@ -64,7 +68,7 @@ enum BackupError: LocalizedError {
     var errorDescription: String? { switch self { case .invalid(let message): message } }
 }
 
-struct BackupPreview {
+struct BackupPreview: Sendable {
     let additions: [BackupEntry]
     let duplicates: [BackupEntry]
     init(backup: BirthdayBackup, existing: [BackupEntry]) {
@@ -97,8 +101,15 @@ enum BackupStore {
     }
     /// Rechecks duplicates at confirmation time and saves all additions together.
     static func restore(_ backup: BirthdayBackup, context: ModelContext) throws -> BackupPreview {
-        let validated = try BirthdayBackup.decode(backup.encoded())
-        let preview = try preview(validated, context: context)
+        try backup.validate()
+        return try save(backup, context: context)
+    }
+    static func restoreAsync(_ backup: BirthdayBackup, context: ModelContext) async throws -> BackupPreview {
+        try await Task.detached { try backup.validate() }.value
+        return try save(backup, context: context)
+    }
+    private static func save(_ backup: BirthdayBackup, context: ModelContext) throws -> BackupPreview {
+        let preview = try preview(backup, context: context)
         do {
             for entry in preview.additions { context.insert(Birthday(value: entry.value, photoData: entry.photoData)) }
             try context.save()

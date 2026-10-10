@@ -74,6 +74,23 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(try BackupStore.restore(backup, context: context).additions.count, 0)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<Birthday>()), 2)
     }
+    @MainActor func testAsyncRestoreValidatesAndRechecksDuplicates() async throws {
+        let container = try store()
+        let valid = BackupEntry(value: .init(name: "Leap", day: 29, month: 2, year: 2000), photoData: try photo())
+        let bad = BirthdayBackup(birthdays: [valid, .init(value: .init(name: "Invalid", day: 31, month: 4))])
+        do {
+            _ = try await BackupStore.restoreAsync(bad, context: container.mainContext)
+            XCTFail("Expected invalid backup rejection")
+        } catch { }
+        XCTAssertEqual(try container.mainContext.fetchCount(FetchDescriptor<Birthday>()), 0)
+        let backup = BirthdayBackup(birthdays: [valid])
+        let first = try await BackupStore.restoreAsync(backup, context: container.mainContext)
+        XCTAssertEqual(first.additions.count, 1)
+        let second = try await BackupStore.restoreAsync(backup, context: container.mainContext)
+        XCTAssertEqual(second.duplicates.count, 1)
+        XCTAssertEqual(try BackupStore.export(context: container.mainContext).birthdays, [valid])
+    }
+
     @MainActor func testImportedBirthdaysReconcileReminders() async throws {
         let container = try store()
         let client = FakeNotificationClient()

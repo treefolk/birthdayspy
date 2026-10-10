@@ -353,6 +353,49 @@ final class ReminderTests: XCTestCase {
         XCTAssertEqual(client.permissionRequests, 0)
     }
 
+    func testTimeEditorPreservesEveryClockTimeOnDSTDays() {
+        for hour in 0...23 {
+            for minute in [0, 30, 59] {
+                let configuration = ReminderConfiguration(offsets: [0], hour: hour, minute: minute)
+                let date = ReminderTimeEditor.date(for: configuration)
+                XCTAssertEqual(ReminderTimeEditor.calendar.component(.hour, from: date), hour)
+                XCTAssertEqual(ReminderTimeEditor.calendar.component(.minute, from: date), minute)
+            }
+        }
+    }
+
+    @MainActor
+    func testReconciliationRetainsUnchangedRequestsAndReportsPartialFailure() async throws {
+        let container = try ModelContainer(for: Birthday.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let client = FakeNotificationClient()
+        let suite = "PartialFailure.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = ReminderSettings(defaults: defaults)
+        let coordinator = ReminderCoordinator(context: container.mainContext, settings: settings, client: client)
+        container.mainContext.insert(Birthday(value: .init(name: "A", day: 1, month: 6)))
+        try container.mainContext.save()
+        await coordinator.reconcile()
+        let original = client.pending
+        XCTAssertFalse(original.isEmpty)
+        client.addAttempts = 0
+        await coordinator.reconcile()
+        XCTAssertEqual(client.addAttempts, 0, "Unchanged requests must be retained")
+        settings.update(.init(offsets: [7, 1, 0], hour: 9, minute: 0))
+        client.failAfter = 1
+        await coordinator.reconcile()
+        XCTAssertNotNil(coordinator.errorMessage)
+        XCTAssertEqual(client.pending.count, original.count + 1)
+        for (id, reminder) in original { XCTAssertEqual(client.pending[id], reminder) }
+        XCTAssertEqual(coordinator.scheduledCount, client.pending.count)
+        XCTAssertEqual(coordinator.nextReminder, client.pending.values.map(\.fireDate).min())
+        XCTAssertEqual(coordinator.scheduledThrough, client.pending.values.map(\.fireDate).max())
+        client.failAfter = nil
+        await coordinator.reconcile()
+        XCTAssertNil(coordinator.errorMessage)
+        XCTAssertEqual(coordinator.scheduledCount, client.pending.count)
+    }
+
     @MainActor
     func testSchedulingFailurePropagates() async throws {
         let client = FakeNotificationClient()
@@ -371,14 +414,17 @@ final class FakeNotificationClient: NotificationClient {
     var delivered: [String] = []
     var permissionRequests = 0
     var failAdding = false
+    var addAttempts = 0
+    var failAfter: Int?
     func authorizationStatus() async -> UNAuthorizationStatus { status }
     func requestPermission() async throws -> Bool { permissionRequests += 1; return status == .authorized }
-    func pendingIdentifiers() async -> [String] { Array(pending.keys) }
+    func pendingReminders() async -> [PlannedReminder] { Array(pending.values) }
     func deliveredIdentifiers() async -> [String] { delivered }
     func removePending(_ identifiers: [String]) { for id in identifiers { pending[id] = nil } }
     func removeDelivered(_ identifiers: [String]) { delivered.removeAll { identifiers.contains($0) } }
     func add(_ reminder: PlannedReminder) async throws {
-        if failAdding { throw CocoaError(.fileWriteUnknown) }
+        defer { addAttempts += 1 }
+        if failAdding || failAfter.map({ addAttempts >= $0 }) == true { throw CocoaError(.fileWriteUnknown) }
         pending[reminder.id] = reminder
     }
 }

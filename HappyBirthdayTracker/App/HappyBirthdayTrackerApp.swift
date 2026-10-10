@@ -38,6 +38,12 @@ struct HappyBirthdayTrackerApp: App {
             let configuration = ModelConfiguration(isStoredInMemoryOnly: inMemory, cloudKitDatabase: .none)
             let store = try ModelContainer(for: Birthday.self, configurations: configuration)
             store.mainContext.autosaveEnabled = false
+            #if DEBUG
+            if inMemory && ProcessInfo.processInfo.arguments.contains("--ui-testing-leap-day") {
+                store.mainContext.insert(Birthday(value: .init(name: "Leap", day: 29, month: 2)))
+                try store.mainContext.save()
+            }
+            #endif
             var defaults = UserDefaults.standard
             #if DEBUG
             if inMemory, let isolated = UserDefaults(suiteName: "HappyBirthdayTracker.UITests") {

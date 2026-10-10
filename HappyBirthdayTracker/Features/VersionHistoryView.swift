@@ -9,6 +9,7 @@ struct VersionHistoryEntry: Identifiable {
 /// Add a new entry at the top whenever the app version changes. Keep all older entries.
 enum VersionHistory {
     static let entries: [VersionHistoryEntry] = [
+        .init(version: "1.3.2", description: "More reliable reminder updates, smoother backup handling, and fixes for leap-day birthday entry and notification time selection."),
         .init(version: "1.3.1", description: "Removed the version badge from the app icon for a clean, timeless look."),
         .init(version: "1.3", description: "See every version’s changes from the question mark beside Settings, with the newest version first."),
         .init(version: "1.2", description: "Use your own photo as the app background. Add, replace, or remove it from Settings; your photo is saved on this device."),

@@ -12,7 +12,7 @@ final class BirthdayFlowTests: XCTestCase {
         history.tap()
         XCTAssertTrue(app.navigationBars["What’s New"].waitForExistence(timeout: 5))
         let list = app.collectionViews["versionHistoryList"]
-        let versions = ["1.3.1", "1.3", "1.2", "1.1", "1.0"]
+        let versions = ["1.3.2", "1.3.1", "1.3", "1.2", "1.1", "1.0"]
         var previousY: CGFloat = -1
         for (index, version) in versions.enumerated() {
             let header = app.staticTexts["versionHeader-\(version)"]
@@ -82,6 +82,28 @@ final class BirthdayFlowTests: XCTestCase {
         app.buttons["deleteBirthday"].tap()
         app.sheets.buttons["Delete Birthday"].tap()
         XCTAssertTrue(app.buttons["emptyAddBirthday"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testLeapDaySurvivesTypingBirthYear() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--ui-testing-leap-day"]
+        app.launch()
+        let original = app.buttons["birthdayRow-Leap"]
+        XCTAssertTrue(original.waitForExistence(timeout: 15))
+        original.tap()
+        app.switches["includeBirthYear"].coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        let year = app.textFields["birthYear"]
+        XCTAssertTrue(year.waitForExistence(timeout: 5))
+        year.tap()
+        for digit in ["2", "0", "0", "0"] { year.typeText(digit) }
+        XCTAssertTrue(app.buttons["saveBirthday"].isEnabled)
+        app.buttons["saveBirthday"].tap()
+        let row = app.buttons["birthdayRow-Leap"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(app.buttons["birthdayDay"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["birthdayDay"].label.contains("29"))
     }
 
     @MainActor
