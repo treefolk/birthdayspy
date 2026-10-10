@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import UserNotifications
 import SwiftData
 import UniformTypeIdentifiers
@@ -203,7 +204,7 @@ struct SettingsView: View {
                 BackgroundPickerView()
             } label: {
                 HStack(spacing: 12) {
-                    BackgroundArtwork(choice: backgroundSettings.selection)
+                    BackgroundArtwork(choice: backgroundSettings.selection, customImageData: backgroundSettings.customImageData)
                         .frame(width: 58, height: 42)
                         .clipShape(.rect(cornerRadius: 8))
                         .overlay {
@@ -282,18 +283,49 @@ struct SettingsView: View {
 
 private struct BackgroundPickerView: View {
     @Environment(BackgroundSettings.self) private var settings
+    @State private var selectedPhoto: PhotosPickerItem?
+    @State private var photo = BirthdayPhotoState()
+    @State private var errorMessage: String?
+
+    private var choices: [BackgroundChoice] {
+        BackgroundChoice.allCases.filter { $0 != .custom || settings.customImageData != nil }
+    }
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: true) {
+            VStack(alignment: .leading, spacing: 16) {
+                PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                    Label(settings.customImageData == nil ? "Add your own photo" : "Replace your photo", systemImage: "photo.badge.plus")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("chooseCustomBackground")
+                if photo.isLoading { ProgressView("Loading photo…") }
+                Text("Your photo is saved on this device and fills the screen. You can switch back to any background below.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                if settings.customImageData != nil {
+                    Button("Remove your photo", role: .destructive) {
+                        photo.remove()
+                        selectedPhoto = nil
+                        do { try settings.removeCustomBackground() }
+                        catch { errorMessage = "Your photo couldn’t be removed. Please try again." }
+                    }
+                    .accessibilityIdentifier("removeCustomBackground")
+                }
+            }
+            .padding([.horizontal, .top])
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 16)], spacing: 18) {
-                ForEach(BackgroundChoice.allCases) { choice in
+                ForEach(choices) { choice in
                     Button {
+                        photo.remove()
+                        selectedPhoto = nil
                         withAnimation(.easeInOut(duration: 0.2)) {
                             settings.select(choice)
                         }
                     } label: {
                         VStack(alignment: .leading, spacing: 8) {
-                            BackgroundArtwork(choice: choice)
+                            BackgroundArtwork(choice: choice, customImageData: settings.customImageData)
                                 .frame(height: 190)
                                 .clipShape(.rect(cornerRadius: 18))
                                 .overlay {
@@ -334,5 +366,28 @@ private struct BackgroundPickerView: View {
         .softBirthdayBackground()
         .navigationTitle("Background")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: selectedPhoto) { _, item in
+            guard let item else { return }
+            photo.load {
+                guard let data = try await item.loadTransferable(type: Data.self) else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                return data
+            }
+        }
+        .onChange(of: photo.data) { _, data in
+            guard let data else { return }
+            do { try settings.saveCustomBackground(data) }
+            catch { errorMessage = "That photo couldn’t be saved. Please choose another image." }
+            selectedPhoto = nil
+            photo.remove()
+        }
+        .onChange(of: photo.errorMessage) { _, message in
+            if let message { errorMessage = message; selectedPhoto = nil }
+        }
+        .onDisappear { photo.cancel() }
+        .alert("Couldn’t update background", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+            Button("OK") { errorMessage = nil }
+        } message: { Text(errorMessage ?? "Please try again.") }
     }
 }

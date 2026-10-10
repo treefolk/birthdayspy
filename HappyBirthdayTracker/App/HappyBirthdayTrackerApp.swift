@@ -46,7 +46,10 @@ struct HappyBirthdayTrackerApp: App {
             }
             #endif
             coordinator = ReminderCoordinator(context: store.mainContext, settings: ReminderSettings(defaults: defaults), disabled: inMemory)
-            backgroundSettings = BackgroundSettings(defaults: defaults)
+            backgroundSettings = BackgroundSettings(
+                defaults: defaults,
+                customImageURL: inMemory ? FileManager.default.temporaryDirectory.appendingPathComponent("UITestBackground-\(UUID().uuidString).jpg") : nil
+            )
             container = store
             startupError = nil
         } catch { startupError = error.localizedDescription }

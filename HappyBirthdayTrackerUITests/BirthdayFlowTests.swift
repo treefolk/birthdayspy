@@ -81,6 +81,29 @@ final class BirthdayFlowTests: XCTestCase {
     }
 
     @MainActor
+    func testCustomBackgroundPickerCanBeCancelled() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing"]
+        app.launch()
+        XCTAssertTrue(app.buttons["openSettings"].waitForExistence(timeout: 15))
+        app.buttons["openSettings"].tap()
+        app.buttons["chooseBackground"].tap()
+        let choose = app.buttons["chooseCustomBackground"]
+        XCTAssertTrue(choose.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["background-custom"].exists)
+        choose.tap()
+        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 5))
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(choose.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["background-custom"].exists)
+        XCTAssertTrue(app.buttons["background-softGlow"].exists)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Custom background controls"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+
+    @MainActor
     func testChangeBackground() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing"]

@@ -231,6 +231,82 @@ final class ReminderTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testCustomBackgroundPersistsCanBeReplacedAndRemoved() throws {
+        let suite = "CustomBackgroundTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let url = directory.appendingPathComponent("custom.jpg")
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let settings = BackgroundSettings(defaults: defaults, customImageURL: url)
+        settings.select(.custom)
+        XCTAssertEqual(settings.selection, .softGlow)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 3000, height: 1500)).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 3000, height: 1500))
+        }
+        try settings.saveCustomBackground(try XCTUnwrap(image.pngData()))
+        XCTAssertEqual(settings.selection, .custom)
+        let saved = try XCTUnwrap(settings.customImageData)
+        let resized = try XCTUnwrap(UIImage(data: saved))
+        XCTAssertLessThanOrEqual(max(resized.size.width, resized.size.height), 2048)
+        XCTAssertEqual(resized.size.width / resized.size.height, 2, accuracy: 0.01)
+        XCTAssertEqual(try Data(contentsOf: url), saved)
+        let reopened = BackgroundSettings(defaults: defaults, customImageURL: url)
+        XCTAssertEqual(reopened.selection, .custom)
+        XCTAssertEqual(reopened.customImageData, saved)
+        reopened.select(.handpan)
+        XCTAssertEqual(reopened.customImageData, saved)
+        let replacement = UIGraphicsImageRenderer(size: CGSize(width: 50, height: 100)).image { context in
+            UIColor.blue.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 50, height: 100))
+        }
+        try reopened.saveCustomBackground(try XCTUnwrap(replacement.pngData()))
+        XCTAssertEqual(reopened.selection, .custom)
+        XCTAssertNotEqual(reopened.customImageData, saved)
+        XCTAssertThrowsError(try reopened.saveCustomBackground(Data([1, 2, 3])))
+        XCTAssertEqual(reopened.selection, .custom)
+        XCTAssertEqual(try Data(contentsOf: url), reopened.customImageData)
+        try reopened.removeCustomBackground()
+        XCTAssertNil(reopened.customImageData)
+        XCTAssertEqual(reopened.selection, .softGlow)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertNil(BackgroundSettings(defaults: defaults, customImageURL: url).customImageData)
+        try reopened.removeCustomBackground()
+    }
+
+    @MainActor
+    func testCustomBackgroundMissingFileFallsBackAndRemovalPreservesBuiltInSelection() throws {
+        let suite = "MissingCustomBackgroundTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let url = directory.appendingPathComponent("custom.jpg")
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        defaults.set("custom", forKey: BackgroundChoice.storageKey)
+        XCTAssertEqual(BackgroundSettings(defaults: defaults, customImageURL: url).selection, .softGlow)
+        let settings = BackgroundSettings(defaults: defaults, customImageURL: url)
+        let data = try XCTUnwrap(UIGraphicsImageRenderer(size: CGSize(width: 10, height: 10)).image { _ in }.pngData())
+        try settings.saveCustomBackground(data)
+        settings.select(.handpan)
+        try settings.removeCustomBackground()
+        XCTAssertEqual(settings.selection, .handpan)
+        try Data([1, 2, 3]).write(to: url)
+        defaults.set("custom", forKey: BackgroundChoice.storageKey)
+        XCTAssertEqual(BackgroundSettings(defaults: defaults, customImageURL: url).selection, .softGlow)
+        // A failed write must leave the existing selection intact.
+        let blocked = BackgroundSettings(defaults: defaults, customImageURL: url.appendingPathComponent("blocked.jpg"))
+        blocked.select(.handpan)
+        XCTAssertThrowsError(try blocked.saveCustomBackground(data))
+        XCTAssertEqual(blocked.selection, .handpan)
+        XCTAssertNil(blocked.customImageData)
+    }
+
     func testEverySelectableBackgroundAssetIsBundled() throws {
         for choice in BackgroundChoice.allCases {
             guard let assetName = choice.assetName else { continue }

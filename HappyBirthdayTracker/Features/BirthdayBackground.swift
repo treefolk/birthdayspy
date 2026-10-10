@@ -1,9 +1,11 @@
 import Observation
 import SwiftUI
+import UIKit
 
 enum BackgroundChoice: String, CaseIterable, Identifiable {
     static let storageKey = "selectedBackground.v1"
 
+    case custom
     case softGlow
     case birthdayCartoon
     case japaneseKawaii
@@ -20,6 +22,7 @@ enum BackgroundChoice: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .custom: "My Photo"
         case .softGlow: "Soft Glow"
         case .birthdayCartoon: "Birthday Cartoon"
         case .japaneseKawaii: "Japanese Kawaii"
@@ -36,7 +39,7 @@ enum BackgroundChoice: String, CaseIterable, Identifiable {
 
     var assetName: String? {
         switch self {
-        case .softGlow: nil
+        case .custom, .softGlow: nil
         case .birthdayCartoon: "BackgroundBirthdayCartoon"
         case .japaneseKawaii: "BackgroundJapaneseKawaii"
         case .retroPop: "BackgroundRetroPop"
@@ -61,27 +64,64 @@ enum BackgroundChoice: String, CaseIterable, Identifiable {
 @MainActor @Observable
 final class BackgroundSettings {
     private let defaults: UserDefaults
+    private let customImageURL: URL
+    private(set) var customImageData: Data?
     private(set) var selection: BackgroundChoice
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, customImageURL: URL? = nil) {
         self.defaults = defaults
+        self.customImageURL = customImageURL ?? URL.applicationSupportDirectory
+            .appendingPathComponent("Backgrounds/custom.jpg")
+        if let data = try? Data(contentsOf: self.customImageURL), UIImage(data: data) != nil {
+            customImageData = data
+        }
         selection = defaults.string(forKey: BackgroundChoice.storageKey)
             .flatMap(BackgroundChoice.init(rawValue:)) ?? .softGlow
+        if selection == .custom && customImageData == nil { selection = .softGlow }
     }
 
     func select(_ choice: BackgroundChoice) {
+        guard choice != .custom || customImageData != nil else { return }
         selection = choice
         defaults.set(choice.rawValue, forKey: BackgroundChoice.storageKey)
     }
+
+    func saveCustomBackground(_ data: Data) throws {
+        guard let image = UIImage(data: data),
+              let thumbnail = image.preparingThumbnail(of: CGSize(width: 2048, height: 2048)),
+              let jpeg = thumbnail.jpegData(compressionQuality: 0.85) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        try FileManager.default.createDirectory(at: customImageURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try jpeg.write(to: customImageURL, options: .atomic)
+        customImageData = jpeg
+        select(.custom)
+    }
+
+    func removeCustomBackground() throws {
+        if FileManager.default.fileExists(atPath: customImageURL.path) {
+            try FileManager.default.removeItem(at: customImageURL)
+        }
+        customImageData = nil
+        if selection == .custom { select(.softGlow) }
+    }
+
 }
 
 struct BackgroundArtwork: View {
     let choice: BackgroundChoice
+    var customImageData: Data? = nil
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         GeometryReader { geometry in
-            if let assetName = choice.assetName {
+            if choice == .custom, let data = customImageData, let image = UIImage(data: data) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .clipped()
+            } else if let assetName = choice.assetName {
                 Image(assetName)
                     .resizable()
                     .scaledToFill()
@@ -137,7 +177,7 @@ private struct BirthdayBackground: View {
             if settings.selection == .softGlow {
                 (colorScheme == .dark ? Color(uiColor: .systemGroupedBackground) : Color(uiColor: .systemGroupedBackground))
             } else {
-                BackgroundArtwork(choice: settings.selection)
+                BackgroundArtwork(choice: settings.selection, customImageData: settings.customImageData)
             }
             (colorScheme == .dark ? Color.black : Color.white)
                 .opacity(overlayOpacity)
