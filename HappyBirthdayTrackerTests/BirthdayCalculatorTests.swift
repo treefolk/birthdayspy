@@ -35,33 +35,6 @@ final class BirthdayCalculatorTests: XCTestCase {
         XCTAssertEqual(calculator.nextOccurrence(for: value, from: try date(2025, 3, 1))?.date, try date(2026, 2, 28))
     }
 
-    func testPreviousOccurrencesExcludeTodayAndCrossYearBoundary() throws {
-        let value = BirthdayValue(name: "Anna", day: 10, month: 6, year: 1990)
-        let today = try date(2025, 6, 10)
-        let previous = try XCTUnwrap(calculator.previousOccurrence(for: value, from: today))
-        XCTAssertEqual(previous.date, try date(2024, 6, 10))
-        XCTAssertLessThan(previous.daysAway, 0)
-        XCTAssertEqual(previous.turningAge, 34)
-        let yesterday = try XCTUnwrap(calculator.previousOccurrence(for: value, from: date(2025, 6, 11)))
-        XCTAssertEqual(yesterday.relativeDescription, "Yesterday")
-        XCTAssertEqual(yesterday.turningAge, 35)
-        let december = BirthdayValue(name: "December", day: 31, month: 12)
-        XCTAssertEqual(calculator.previousOccurrence(for: december, from: try date(2025, 1, 1))?.date,
-                       try date(2024, 12, 31))
-    }
-
-    func testPreviousLeapDayAndNoCelebrationBeforeBirth() throws {
-        let leap = BirthdayValue(name: "Leap", day: 29, month: 2, year: 2000)
-        let previous = try XCTUnwrap(calculator.previousOccurrence(for: leap, from: date(2025, 3, 2)))
-        XCTAssertEqual(previous.date, try date(2025, 2, 28))
-        XCTAssertEqual(previous.relativeDescription, "2 days ago")
-        XCTAssertEqual(previous.turningAge, 25)
-        XCTAssertEqual(calculator.previousOccurrence(for: leap, from: try date(2025, 2, 28))?.date,
-                       try date(2024, 2, 29))
-        let newborn = BirthdayValue(name: "Baby", day: 10, month: 6, year: 2025)
-        XCTAssertNil(calculator.previousOccurrence(for: newborn, from: try date(2025, 6, 10)))
-    }
-
     func testUnknownYearDoesNotProduceAge() throws {
         let value = BirthdayValue(name: "Anna", day: 29, month: 2)
         XCTAssertNil(calculator.nextOccurrence(for: value, from: try date(2025, 1, 1))?.turningAge)

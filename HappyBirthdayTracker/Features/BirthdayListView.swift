@@ -2,17 +2,11 @@ import SwiftUI
 import SwiftData
 import UIKit
 
-private struct BirthdayTimelineRow: Identifiable {
-    let birthday: Birthday
-    let occurrence: BirthdayOccurrence
-    var id: String { "\(birthday.id)-\(occurrence.date.timeIntervalSinceReferenceDate)" }
-}
-
 private struct BirthdayGroup: Identifiable {
     let id: Date
     let title: String
     let monthNumber: Int
-    let birthdays: [BirthdayTimelineRow]
+    let birthdays: [Birthday]
 }
 
 struct BirthdayListView: View {
@@ -30,31 +24,20 @@ struct BirthdayListView: View {
 
     private func onChanged() { Task { await coordinator.reconcile() } }
 
-    private var timeline: [BirthdayTimelineRow] {
-        let calculator = BirthdayCalculator()
-        return birthdays.flatMap { birthday in
-            [calculator.previousOccurrence(for: birthday.value, from: referenceDate),
-             calculator.nextOccurrence(for: birthday.value, from: referenceDate)]
-                .compactMap { $0 }
-                .map { BirthdayTimelineRow(birthday: birthday, occurrence: $0) }
-        }.sorted {
-            if $0.occurrence.date != $1.occurrence.date { return $0.occurrence.date < $1.occurrence.date }
-            let comparison = $0.birthday.name.localizedStandardCompare($1.birthday.name)
-            return comparison == .orderedSame ? $0.id < $1.id : comparison == .orderedAscending
-        }
-    }
-
     private var groupedBirthdays: [BirthdayGroup] {
         let calculator = BirthdayCalculator()
-        let groups = Dictionary(grouping: timeline) {
-            calculator.calendar.dateInterval(of: .month, for: $0.occurrence.date)!.start
-        }
-        return groups.keys.sorted().map { month in
+        let byID = Dictionary(uniqueKeysWithValues: birthdays.map { ($0.id, $0) })
+        return calculator.groupedByNextMonth(birthdays.map(\.value), from: referenceDate).compactMap { values in
+            guard let first = values.first,
+                  let occurrence = calculator.nextOccurrence(for: first, from: referenceDate),
+                  let month = calculator.calendar.dateInterval(of: .month, for: occurrence.date)?.start else { return nil }
             let monthNumber = calculator.calendar.component(.month, from: month)
-            let year = calculator.calendar.component(.year, from: month)
-            return BirthdayGroup(id: month,
-                title: "\(calculator.calendar.standaloneMonthSymbols[monthNumber - 1]) \(year)",
-                monthNumber: monthNumber, birthdays: groups[month] ?? [])
+            return BirthdayGroup(
+                id: month,
+                title: calculator.calendar.standaloneMonthSymbols[monthNumber - 1],
+                monthNumber: monthNumber,
+                birthdays: values.compactMap { byID[$0.id] }
+            )
         }
     }
 
@@ -62,60 +45,51 @@ struct BirthdayListView: View {
         if birthdays.isEmpty {
             BirthdayEmptyState { showingAdd = true }
         } else {
-            ScrollViewReader { proxy in
-                List {
-                    if !reminderPromptDismissed && (coordinator.status == .notDetermined || coordinator.status == .denied) {
-                        Section {
-                            HStack(spacing: 12) {
-                                Image(systemName: "bell.badge").foregroundStyle(Color.accentColor)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Get birthday reminders").font(.subheadline.weight(.semibold))
-                                    Text(coordinator.status == .denied ? "Allow them in iOS Settings." : "Never miss a celebration.")
-                                        .font(.footnote).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Button(coordinator.status == .denied ? "Settings" : "Enable") {
-                                    if coordinator.status == .denied { showingSettings = true }
-                                    else { Task { await coordinator.enableReminders() } }
-                                }.buttonStyle(.borderedProminent)
-                                Button { withAnimation { reminderPromptDismissed = true } } label: {
-                                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                                }.buttonStyle(.plain).accessibilityLabel("Dismiss reminder prompt")
+            List {
+                if !reminderPromptDismissed && (coordinator.status == .notDetermined || coordinator.status == .denied) {
+                    Section {
+                        HStack(spacing: 12) {
+                            Image(systemName: "bell.badge").foregroundStyle(Color.accentColor)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Get birthday reminders").font(.subheadline.weight(.semibold))
+                                Text(coordinator.status == .denied ? "Allow them in iOS Settings." : "Never miss a celebration.")
+                                    .font(.footnote).foregroundStyle(.secondary)
                             }
-                        }
-                    }
-                    ForEach(groupedBirthdays) { group in
-                        Section {
-                            ForEach(group.birthdays) { entry in
-                                let birthday = entry.birthday
-                                Button { editing = birthday } label: {
-                                    BirthdayRow(value: birthday.value, photoData: birthday.photoData, occurrence: entry.occurrence)
-                                }
-                                .buttonStyle(.plain)
-                                .id(entry.id)
-                                .listRowBackground(Rectangle().fill(.regularMaterial))
-                                .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
-                                .contextMenu {
-                                    Button(Self.editBirthdayTitle, systemImage: "pencil") { editing = birthday }
-                                }
-                                .accessibilityIdentifier(entry.occurrence.daysAway < 0 ? "pastBirthdayRow-\(birthday.name)" : "birthdayRow-\(birthday.name)")
-                            }
-                        } header: {
-                            Text(group.title)
-                                .font(.headline)
-                                .foregroundStyle(Color(uiColor: .label))
-                                .textCase(nil)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 2)
-                                .background(.regularMaterial, in: Capsule())
-                                .accessibilityAddTraits(.isHeader)
-                                .accessibilityIdentifier("birthdayMonth-\(group.monthNumber)")
+                            Spacer()
+                            Button(coordinator.status == .denied ? "Settings" : "Enable") {
+                                if coordinator.status == .denied { showingSettings = true }
+                                else { Task { await coordinator.enableReminders() } }
+                            }.buttonStyle(.borderedProminent)
+                            Button { withAnimation { reminderPromptDismissed = true } } label: {
+                                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                            }.buttonStyle(.plain).accessibilityLabel("Dismiss reminder prompt")
                         }
                     }
                 }
-                .task {
-                    if let next = timeline.first(where: { $0.occurrence.daysAway >= 0 }) {
-                        proxy.scrollTo(next.id, anchor: .top)
+                ForEach(groupedBirthdays) { group in
+                    Section {
+                        ForEach(group.birthdays) { birthday in
+                            Button { editing = birthday } label: {
+                                BirthdayRow(value: birthday.value, photoData: birthday.photoData, referenceDate: referenceDate)
+                            }
+                            .buttonStyle(.plain)
+                            .listRowBackground(Rectangle().fill(.regularMaterial))
+                            .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                            .contextMenu {
+                                Button(Self.editBirthdayTitle, systemImage: "pencil") { editing = birthday }
+                            }
+                            .accessibilityIdentifier("birthdayRow-\(birthday.name)")
+                        }
+                    } header: {
+                        Text(group.title)
+                            .font(.headline)
+                            .foregroundStyle(Color(uiColor: .label))
+                            .textCase(nil)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 2)
+                            .background(.regularMaterial, in: Capsule())
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("birthdayMonth-\(group.monthNumber)")
                     }
                 }
             }
@@ -166,10 +140,11 @@ struct BirthdayListView: View {
 private struct BirthdayRow: View {
     let value: BirthdayValue
     let photoData: Data?
-    let occurrence: BirthdayOccurrence
+    let referenceDate: Date
 
     var body: some View {
         let calculator = BirthdayCalculator()
+        let occurrence = calculator.nextOccurrence(for: value, from: referenceDate)
         HStack(alignment: .center, spacing: 12) {
             BirthdayPhotoThumbnail(data: photoData, name: value.name)
             VStack(alignment: .leading, spacing: 3) {
@@ -188,16 +163,16 @@ private struct BirthdayRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder private func timing(_ occurrence: BirthdayOccurrence) -> some View {
-        Group {
+    @ViewBuilder private func timing(_ occurrence: BirthdayOccurrence?) -> some View {
+        if let occurrence {
             Text(occurrence.relativeDescription)
                 .foregroundStyle(occurrence.daysAway == 0 ? Color.accentColor : .primary)
                 .fontWeight(.medium)
         }
     }
 
-    @ViewBuilder private func age(_ occurrence: BirthdayOccurrence) -> some View {
-        if let age = occurrence.turningAge { Text(occurrence.daysAway < 0 ? "Turned \(age)" : "Turning \(age)").foregroundStyle(.secondary) }
+    @ViewBuilder private func age(_ occurrence: BirthdayOccurrence?) -> some View {
+        if let age = occurrence?.turningAge { Text("Turning \(age)").foregroundStyle(.secondary) }
     }
 }
 

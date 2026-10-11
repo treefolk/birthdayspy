@@ -2,31 +2,6 @@ import XCTest
 
 final class BirthdayFlowTests: XCTestCase {
     @MainActor
-    func testTimelineStartsAtNextBirthdayAndScrollsBothWays() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing", "--ui-testing-timeline"]
-        app.launch()
-        let calendar = Calendar(identifier: .gregorian)
-        let month = calendar.component(.month, from: Date())
-        let day = calendar.component(.day, from: Date())
-        let nextMonth = day <= 15 ? month : month % 12 + 1
-        let next = app.buttons["birthdayRow-Month \(nextMonth)"]
-        XCTAssertTrue(next.waitForExistence(timeout: 15))
-        XCTAssertTrue(next.isHittable)
-        let previousMonth = (nextMonth + 10) % 12 + 1
-        let previous = app.buttons["pastBirthdayRow-Month \(previousMonth)"]
-        app.swipeDown()
-        XCTAssertTrue(previous.isHittable)
-        let laterMonth = nextMonth % 12 + 1
-        let later = app.buttons["birthdayRow-Month \(laterMonth)"]
-        for _ in 0..<12 where !later.isHittable {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
-                .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
-        }
-        XCTAssertTrue(later.isHittable)
-    }
-
-    @MainActor
     func testVersionHistoryOpensShowsNewestFirstAndCloses() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing"]
@@ -37,7 +12,7 @@ final class BirthdayFlowTests: XCTestCase {
         history.tap()
         XCTAssertTrue(app.navigationBars["What’s New"].waitForExistence(timeout: 5))
         let list = app.collectionViews["versionHistoryList"]
-        let versions = ["1.4", "1.3.2", "1.3.1", "1.3", "1.2", "1.1", "1.0"]
+        let versions = ["1.3.2", "1.3.1", "1.3", "1.2", "1.1", "1.0"]
         var previousY: CGFloat = -1
         for (index, version) in versions.enumerated() {
             let header = app.staticTexts["versionHeader-\(version)"]
@@ -95,6 +70,7 @@ final class BirthdayFlowTests: XCTestCase {
         screenshot.name = "Birthday list"
         screenshot.lifetime = .keepAlways
         add(screenshot)
+        XCTAssertTrue(app.staticTexts["Get birthday reminders"].exists)
         row.tap()
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()

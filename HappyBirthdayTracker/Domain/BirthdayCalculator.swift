@@ -25,8 +25,6 @@ struct BirthdayOccurrence: Equatable {
         switch daysAway {
         case 0: "Today"
         case 1: "Tomorrow"
-        case -1: "Yesterday"
-        case ..<0: "\(-daysAway) days ago"
         default: "In \(daysAway) days"
         }
     }
@@ -85,24 +83,6 @@ struct BirthdayCalculator {
         let days = calendar.dateComponents([.day], from: today, to: next).day ?? 0
         let age = value.year.map { calendar.component(.year, from: next) - $0 }
         return BirthdayOccurrence(date: next, daysAway: days, turningAge: age)
-    }
-
-    /// Most recent celebration strictly before today, using the same leap-day policy.
-    func previousOccurrence(for value: BirthdayValue, from reference: Date) -> BirthdayOccurrence? {
-        let today = calendar.startOfDay(for: reference)
-        let thisYear = calendar.component(.year, from: today)
-        guard var previous = observedDate(for: value, in: thisYear) else { return nil }
-        if previous >= today {
-            guard let earlier = observedDate(for: value, in: thisYear - 1) else { return nil }
-            previous = earlier
-        }
-        let age = value.year.map { calendar.component(.year, from: previous) - $0 }
-        guard age.map({ $0 >= 0 }) ?? true else { return nil }
-        return BirthdayOccurrence(
-            date: previous,
-            daysAway: calendar.dateComponents([.day], from: today, to: previous).day ?? 0,
-            turningAge: age
-        )
     }
 
     func sorted(_ values: [BirthdayValue], from reference: Date) -> [BirthdayValue] {

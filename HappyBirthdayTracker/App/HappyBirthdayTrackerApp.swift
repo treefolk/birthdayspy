@@ -43,12 +43,6 @@ struct HappyBirthdayTrackerApp: App {
                 store.mainContext.insert(Birthday(value: .init(name: "Leap", day: 29, month: 2)))
                 try store.mainContext.save()
             }
-            if inMemory && ProcessInfo.processInfo.arguments.contains("--ui-testing-timeline") {
-                for month in 1...12 {
-                    store.mainContext.insert(Birthday(value: .init(name: "Month \(month)", day: 15, month: month)))
-                }
-                try store.mainContext.save()
-            }
             #endif
             var defaults = UserDefaults.standard
             #if DEBUG
