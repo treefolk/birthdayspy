@@ -162,14 +162,11 @@ private struct BirthdayBackground: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     private var overlayOpacity: Double {
-        guard settings.selection != .softGlow else { return 0 }
-        if subdued { return colorScheme == .dark ? 0.72 : 0.62 }
+        // Keep the selected picture visible in dark mode; text sits on material panels.
+        guard settings.selection != .softGlow, colorScheme == .light else { return 0 }
+        if subdued { return 0.62 }
         if contrast == .increased { return 0.42 }
-        if colorScheme == .light { return 0.18 }
-        if settings.selection.isDarkArtwork {
-            return 0.14
-        }
-        return 0.30
+        return 0.18
     }
 
     var body: some View {

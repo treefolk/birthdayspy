@@ -74,7 +74,7 @@ struct BirthdayListView: View {
                                 BirthdayRow(value: birthday.value, photoData: birthday.photoData, referenceDate: referenceDate)
                             }
                             .buttonStyle(.plain)
-                            .listRowBackground(Rectangle().fill(.regularMaterial))
+                            .listRowBackground(Rectangle().fill(.regularMaterial).opacity(0.5))
                             .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
                             .contextMenu {
                                 Button(Self.editBirthdayTitle, systemImage: "pencil") { editing = birthday }
@@ -142,6 +142,7 @@ private struct BirthdayRow: View {
     let value: BirthdayValue
     let photoData: Data?
     let referenceDate: Date
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let calculator = BirthdayCalculator()
@@ -150,7 +151,7 @@ private struct BirthdayRow: View {
             BirthdayPhotoThumbnail(data: photoData, name: value.name)
             VStack(alignment: .leading, spacing: 3) {
                 Text(value.name).font(.headline).foregroundStyle(.primary)
-                Text(calculator.birthdayDescription(for: value, abbreviated: true)).font(.subheadline).foregroundStyle(.secondary)
+                Text(calculator.birthdayDescription(for: value, abbreviated: true)).font(.subheadline).foregroundStyle(.primary)
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 3) {
@@ -158,6 +159,7 @@ private struct BirthdayRow: View {
                 age(occurrence)
             }.font(.subheadline)
         }
+        .shadow(color: colorScheme == .dark ? .black.opacity(0.6) : .white.opacity(0.6), radius: 1)
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
@@ -173,7 +175,7 @@ private struct BirthdayRow: View {
     }
 
     @ViewBuilder private func age(_ occurrence: BirthdayOccurrence?) -> some View {
-        if let age = occurrence?.turningAge { Text("Turning \(age)").foregroundStyle(.secondary) }
+        if let age = occurrence?.turningAge { Text("Turning \(age)").foregroundStyle(.primary) }
     }
 }
 

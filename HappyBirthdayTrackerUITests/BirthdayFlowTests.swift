@@ -12,7 +12,7 @@ final class BirthdayFlowTests: XCTestCase {
         history.tap()
         XCTAssertTrue(app.navigationBars["What’s New"].waitForExistence(timeout: 5))
         let list = app.collectionViews["versionHistoryList"]
-        let versions = ["1.4", "1.3.2", "1.3.1", "1.3", "1.2", "1.1", "1.0"]
+        let versions = ["4.1.1", "1.4", "1.3.2", "1.3.1", "1.3", "1.2", "1.1", "1.0"]
         var previousY: CGFloat = -1
         for (index, version) in versions.enumerated() {
             let header = app.staticTexts["versionHeader-\(version)"]
@@ -160,7 +160,7 @@ final class BirthdayFlowTests: XCTestCase {
     @MainActor
     func testChangeBackground() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing"]
+        app.launchArguments = ["--ui-testing", "-AppleInterfaceStyle", "Dark"]
         app.launch()
         XCTAssertTrue(app.buttons["openSettings"].waitForExistence(timeout: 15))
         app.buttons["openSettings"].tap()
@@ -180,6 +180,17 @@ final class BirthdayFlowTests: XCTestCase {
 
         app.buttons["Done"].tap()
         XCTAssertTrue(app.buttons["openSettings"].waitForExistence(timeout: 5))
+        app.buttons["emptyAddBirthday"].tap()
+        let name = app.textFields["birthdayName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Background preview")
+        app.buttons["saveBirthday"].tap()
+        XCTAssertTrue(app.buttons["birthdayRow-Background preview"].waitForExistence(timeout: 5))
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Selected background in dark mode"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
         app.buttons["openSettings"].tap()
         XCTAssertTrue(app.staticTexts["Handpan"].waitForExistence(timeout: 5))
     }
