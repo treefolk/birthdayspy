@@ -32,9 +32,10 @@ struct BirthdayListView: View {
                   let occurrence = calculator.nextOccurrence(for: first, from: referenceDate),
                   let month = calculator.calendar.dateInterval(of: .month, for: occurrence.date)?.start else { return nil }
             let monthNumber = calculator.calendar.component(.month, from: month)
+            let year = calculator.calendar.component(.year, from: month)
             return BirthdayGroup(
                 id: month,
-                title: calculator.calendar.standaloneMonthSymbols[monthNumber - 1],
+                title: "\(calculator.calendar.standaloneMonthSymbols[monthNumber - 1]) \(year)",
                 monthNumber: monthNumber,
                 birthdays: values.compactMap { byID[$0.id] }
             )
