@@ -12,7 +12,7 @@ final class BirthdayFlowTests: XCTestCase {
         history.tap()
         XCTAssertTrue(app.navigationBars["What’s New"].waitForExistence(timeout: 5))
         let list = app.collectionViews["versionHistoryList"]
-        let versions = ["4.1.1", "1.4", "1.3.2", "1.3.1", "1.3", "1.2", "1.1", "1.0"]
+        let versions = ["1.4.1", "1.4", "1.3.2", "1.3.1", "1.3", "1.2", "1.1", "1.0"]
         var previousY: CGFloat = -1
         for (index, version) in versions.enumerated() {
             let header = app.staticTexts["versionHeader-\(version)"]
