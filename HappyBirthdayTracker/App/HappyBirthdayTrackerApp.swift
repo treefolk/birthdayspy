@@ -36,7 +36,7 @@ struct HappyBirthdayTrackerApp: App {
             inMemory = ProcessInfo.processInfo.arguments.contains("--ui-testing")
             #endif
             let configuration = ModelConfiguration(isStoredInMemoryOnly: inMemory, cloudKitDatabase: .none)
-            let store = try ModelContainer(for: Birthday.self, configurations: configuration)
+            let store = try ModelContainer(for: Birthday.self, BirthdayCategory.self, configurations: configuration)
             store.mainContext.autosaveEnabled = false
             #if DEBUG
             if inMemory && ProcessInfo.processInfo.arguments.contains("--ui-testing-leap-day") {

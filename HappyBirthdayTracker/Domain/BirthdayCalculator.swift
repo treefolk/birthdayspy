@@ -6,13 +6,23 @@ struct BirthdayValue: Identifiable, Equatable, Sendable {
     let day: Int
     let month: Int
     let year: Int?
+    let hour: Int?
+    let minute: Int?
+    let note: String?
+    let groupName: String?
+    let reminderConfiguration: ReminderConfiguration?
 
-    init(id: UUID = UUID(), name: String, day: Int, month: Int, year: Int? = nil) {
+    init(id: UUID = UUID(), name: String, day: Int, month: Int, year: Int? = nil, hour: Int? = nil, minute: Int? = nil, note: String? = nil, reminderConfiguration: ReminderConfiguration? = nil, groupName: String? = nil) {
         self.id = id
         self.name = name
         self.day = day
         self.month = month
         self.year = year
+        self.hour = hour
+        self.minute = minute
+        self.note = note
+        self.groupName = groupName
+        self.reminderConfiguration = reminderConfiguration
     }
 }
 
@@ -54,6 +64,11 @@ struct BirthdayCalculator {
         if value.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return "Enter a name."
         }
+        if (value.hour == nil) != (value.minute == nil) {
+            return "Choose both a birth hour and minute, or leave birth time off."
+        }
+        if let hour = value.hour, !(0...23).contains(hour) { return "Choose a valid birth hour." }
+        if let minute = value.minute, !(0...59).contains(minute) { return "Choose a valid birth minute." }
         // 2000 permits February 29 when no birth year is known.
         guard let birthDate = date(year: value.year ?? 2000, month: value.month, day: value.day) else {
             return "Choose a valid birthday."
@@ -111,6 +126,12 @@ struct BirthdayCalculator {
         return groups
     }
 
+    func birthTimeDescription(for value: BirthdayValue) -> String? {
+        guard let hour = value.hour, let minute = value.minute,
+              (0...23).contains(hour), (0...59).contains(minute) else { return nil }
+        return String(format: "%02d:%02d", hour, minute)
+    }
+
     func birthdayDescription(for value: BirthdayValue, abbreviated: Bool = false) -> String {
         guard let date = date(year: 2000, month: value.month, day: value.day) else { return "" }
         let formatter = DateFormatter()
@@ -119,5 +140,37 @@ struct BirthdayCalculator {
         formatter.timeZone = calendar.timeZone
         formatter.setLocalizedDateFormatFromTemplate(abbreviated ? "MMMd" : "MMMMd")
         return formatter.string(from: date)
+    }
+}
+
+/// Names are portable across backups; Family and Friends are always available.
+enum BirthdayGroups {
+    static let defaults = ["Family", "Friends"]
+
+    static func trimmed(_ name: String) -> String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    static func key(_ name: String) -> String {
+        trimmed(name).folding(options: [.caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+    }
+    static func isValid(_ name: String) -> Bool {
+        let value = trimmed(name)
+        return !value.isEmpty && value.count <= 60 && !value.contains(where: { $0.isNewline })
+    }
+    static func names(in names: [String]) -> [String] {
+        var result = defaults
+        var keys = Set(defaults.map(key))
+        for name in names where isValid(name) {
+            if keys.insert(key(name)).inserted { result.append(trimmed(name)) }
+        }
+        return defaults + result.dropFirst(defaults.count).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+    static func canonical(_ name: String?, in names: [String]) -> String? {
+        guard let name, isValid(name) else { return nil }
+        return Self.names(in: names).first { key($0) == key(name) } ?? trimmed(name)
+    }
+    /// nil shows everyone; the empty string shows birthdays without a group.
+    static func matches(_ group: String?, filter: String?) -> Bool {
+        guard let filter else { return true }
+        if filter.isEmpty { return group == nil }
+        return group.map { key($0) == key(filter) } ?? false
     }
 }

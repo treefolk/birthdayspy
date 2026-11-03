@@ -1,4 +1,4 @@
-# Happy Birthday Tracker
+# BirthdaySpy
 
 A small native iPhone and iPad app for keeping birthdays and receiving local reminders. All app data is stored on the device. No accounts, network APIs, analytics, advertising, or third-party dependencies.
 
@@ -13,17 +13,17 @@ A small native iPhone and iPad app for keeping birthdays and receiving local rem
 
 - `HappyBirthdayTracker/App`: app entry point and app lifecycle.
 - `Domain`: Foundation-only birthday validation, next occurrence, upcoming age, ordering, and reminder planning.
-- `Persistence`: SwiftData `Birthday` with UUID, name, day, month, and optional year. Calculated ages are never stored.
+- `Persistence`: SwiftData `Birthday` with UUID, name, day, month, and optional year and optional birth hour/minute. Calculated ages are never stored.
 - `Features`: native SwiftUI birthday list, form, and settings.
 - `Notifications`: local settings and notification reconciliation.
 - `HappyBirthdayTrackerTests`: deterministic business and persistence tests.
 - `HappyBirthdayTrackerUITests`: focused user journeys using isolated test storage.
 
-The Settings screen includes a background gallery with the original adaptive gradient, ten illustrated designs, and the option to add your own photo. Custom photos can be replaced or removed and are saved locally. The selection is stored locally and applied to the list, forms, and settings. Bundled copies are JPEG-optimized while the original generated PNG files remain in `Backgrounds/` for future design work.
+The Settings screen includes a background gallery with the plain background option, the Psytrance artwork (the default), and the option to add your own photo. Custom photos can be replaced or removed and are saved locally. The selection is stored locally and applied to the list, forms, and settings. Text is light on dark artwork and dark on light artwork; custom photos are classified by average brightness. Bundled copies are JPEG-optimized while the original generated PNG files remain in `Backgrounds/` for future design work.
 
 Tap the question mark beside Settings to open **What’s New**, which lists every app version with the latest first. Whenever `MARKETING_VERSION` is bumped, add a short entry at the top of `VersionHistory.entries` in `HappyBirthdayTracker/Features/VersionHistoryView.swift`. A unit test checks that the latest entry matches the app version, versions are unique and ordered, and descriptions are present.
 
-Birthdays use the Gregorian calendar and current device time zone, even if the device uses another display calendar. February 29 is observed on February 28 in non-leap years. The original month/day remains stored and displayed. “Turns N” refers to the next birthday, including today. Unknown birth years produce no age label. Future birth dates are rejected.
+Birthdays use the Gregorian calendar and current device time zone, even if the device uses another display calendar. February 29 is observed on February 28 in non-leap years. The original month/day remains stored and displayed. “Turns N” refers to the next birthday, including today. Unknown birth years produce no age label. Future birth dates are rejected. Birth time is optional, uses 24-hour hour/minute fields, and is stored as recorded without time-zone conversion. It does not change birthday ordering, age calculation, or reminder schedules. Turn off Include birth time to remove a saved time. Each birthday can also have an optional multiline note. Tap a birthday to add, edit, or clear its note; the list shows a two-line preview. Each birthday can belong to one group: Family, Friends, a custom group, or No group. Create groups from the birthday form; Save commits the group and assignment, while Cancel discards drafts. Use the group filter above the list to show one group or everyone. New birthdays inherit the currently selected group filter. Custom groups remain available when empty.
 
 ## Running locally
 
@@ -84,7 +84,7 @@ Tests use fixed reference dates rather than the system clock for business logic.
 
 ## Reminders and permissions
 
-Open **Settings → Enable Reminders** to request notification access. The app asks only after this action. If access is denied, birthdays remain usable and Settings offers a link to iOS Settings. You can configure any unique whole-day offsets from 0 through 365 and one shared time; defaults are 7 and 1 days before, at 09:00. Removing every offset disables reminders.
+Open **Settings → Enable Reminders** to request notification access. The app asks only after this action. If access is denied, birthdays remain usable and Settings offers a link to iOS Settings. You can configure any unique whole-day offsets from 0 through 365 and a default time; defaults are on the birthday and 1 day before, at 09:00. Reminder priority is personal → group → global: only the highest-priority configured schedule applies, including its days and time. Configure groups in Settings → Group reminders. Each birthday inherits its group’s custom schedule when available, otherwise global defaults; a personal custom schedule overrides both. Removing every global offset disables global reminders; custom group and personal schedules continue. An empty custom group schedule disables inherited reminders for its members, while personal overrides still apply. Removing every custom offset disables reminders only for that birthday.
 
 The planner considers birthdays in the current and following two calendar years, selects the nearest **60** future reminders globally, and submits one-time calendar triggers. This avoids incorrect leap-day recurrence, stale ages, and overrunning the notification budget. Request IDs contain the birthday UUID, occurrence year, and offset. Every save, delete, setting change, app activation, and significant clock/time-zone change reconciles the queue. Unchanged requests are retained; changed requests replace the same identifier, and scheduling failures report the remaining queue. Reconciliation is serialized so overlapping changes cannot leave an older queue installed last.
 
@@ -116,20 +116,22 @@ Before publishing, replace the placeholder bundle ID, choose your signing team, 
 ## Current MVP limitations
 
 - No iCloud, CloudKit, Contacts import, user accounts, or cross-device synchronization.
-- No per-person reminder configuration; all offsets and the notification time are global.
+- Global reminder days and time apply by default. Open a birthday → Reminders to turn off Use group reminders (or Use global reminders when no group schedule is configured) and add or remove days (0–365) or choose a notification time for that person. Removing every custom reminder disables reminders only for that birthday. Turn inheritance back on to follow the group schedule, or global defaults if the group has none. Save the birthday to apply changes; Cancel discards them.
 - No widgets, watch app, sharing, backend, push notifications, analytics, ads, or paid features.
 - Reminder replenishment requires reopening the app; delivery is ultimately controlled by iOS.
 - Gregorian birthday entry and English UI text; full localization is not included.
-- Settings → Export Backup saves a versioned JSON file containing birthdays, stable IDs, optional birth years, and photos. Import Backup validates the entire file (100 MB maximum), then previews additions and skipped duplicates before confirmation. File reading, JSON processing, and photo validation run off the UI thread with progress feedback. Matching IDs, or matching names (case-insensitive with surrounding whitespace removed) plus day/month/year, are skipped. The first matching entry in a file wins. Existing entries and photos are never overwritten. Imports save together and refresh reminders using the current reminder settings. Reminder and appearance settings are not included.
+- Settings → Export Backup saves a versioned JSON file containing birthdays, stable IDs, optional birth years and times, notes, groups, group reminder schedules, custom personal reminders, and photos. New exports use backup version 6; versions 1–5 remain importable without group reminder overrides. Versions 1–4 have ungrouped birthdays. Versions 1–3 use global reminders. Versions 1 and 2 have no note, and version 1 has unknown birth times. Older app versions cannot import version 6 backups. Group schedules restore for new groups and unused default groups; saved preferences and groups already assigned to local birthdays retain their existing settings. Custom groups, including empty groups, are restored and merged by name without case sensitivity. Import Backup validates the entire file (100 MB maximum), then previews additions and skipped duplicates before confirmation. File reading, JSON processing, and photo validation run off the UI thread with progress feedback. Matching IDs, or matching names (case-insensitive with surrounding whitespace removed) plus day/month/year, are skipped. The first matching entry in a file wins. Existing entries and photos are never overwritten. Imports save together and refresh reminders using the current reminder settings. Global reminder defaults and appearance settings are not included. Personal and group custom reminders, including explicitly disabled reminders, are preserved for newly imported entries and groups.
 - Backup files are not encrypted. Choose a trusted location in Files; the app never uploads them. Uninstalling the app removes its local data, so export first if you need to restore later.
 
 ## Verification
 
-Verified with Xcode 16.2 and an iOS 18.3.1 iPhone simulator:
+Latest verification: Xcode 26.3 with iPhone 16 Pro and iPad Pro 11-inch (M4) simulators running iOS 18.3.1:
 
-- 46 unit/integration tests: birthday validation, occurrence/age, sorting, leap-day policy, daylight saving, reminder offsets/time/capacity, settings and background persistence, reconciliation/cancellation, and SwiftData CRUD plus reopening an on-disk store.
-- 7 UI tests: add/edit/delete a birthday, preserve February 29 while typing a birth year, add/remove reminder offsets, select an illustrated background, cancel custom photo selection, access backup controls, and browse version history.
-- Version 1.3.2 Release build for a generic iOS Simulator; earlier verification also covered generic iOS devices with signing disabled.
+- 73 unit/integration tests (including personal/group/global priority, group reminder persistence and backup validation, group persistence, filtering, backup merging, per-birthday reminder planning, cancellation, persistence, backup round trips, legacy backup compatibility, notes, and birth-time validation): birthday validation, occurrence/age, sorting, leap-day policy, daylight saving, reminder offsets/time/capacity, settings and background persistence, reconciliation/cancellation, and SwiftData CRUD plus reopening an on-disk store.
+- 13 iPhone UI tests plus an iPad portrait/landscape Settings test and an iPad group-reminder priority workflow check (including adding/removing custom reminders, disabling reminders, cancelling edits, restoring global defaults, note editing, and optional birth time): add/edit/delete a birthday, preserve February 29 while typing a birth year, add/remove reminder offsets, select an illustrated background, cancel custom photo selection, access backup controls, and browse version history.
+- Version 1.9 Release build for a generic iOS Simulator; earlier verification also covered generic iOS devices with signing disabled.
 - Release binary checked for absence of the DEBUG-only notification preview and test launch switch.
 
 For local verification, run `./Scripts/verify.sh`. Override `DESTINATION` if your simulator has a different name. Physical-device signing and real notification delivery should be checked on your own iPhone before publishing.
+
+Settings opens across the full app window on iPad, in portrait and landscape, so more controls and text fit onscreen. On iPhone it retains its native sheet presentation.

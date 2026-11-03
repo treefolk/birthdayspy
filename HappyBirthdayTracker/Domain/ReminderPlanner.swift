@@ -5,7 +5,17 @@ struct ReminderConfiguration: Codable, Equatable, Sendable {
     var hour: Int
     var minute: Int
 
-    static let `default` = ReminderConfiguration(offsets: [7, 1], hour: 9, minute: 0)
+    static let `default` = ReminderConfiguration(offsets: [1, 0], hour: 9, minute: 0)
+
+    var isValid: Bool {
+        (0...23).contains(hour) && (0...59).contains(minute)
+            && offsets.allSatisfy { (0...365).contains($0) } && Set(offsets).count == offsets.count
+    }
+
+    /// An empty custom schedule is explicitly off, so only nil falls back.
+    static func resolved(person: ReminderConfiguration?, group: ReminderConfiguration?, global: ReminderConfiguration) -> ReminderConfiguration {
+        (person ?? group ?? global).normalized
+    }
 
     var normalized: ReminderConfiguration {
         ReminderConfiguration(offsets: Array(Set(offsets.filter { (0...365).contains($0) })).sorted(by: >),
@@ -20,7 +30,7 @@ struct ReminderConfiguration: Codable, Equatable, Sendable {
         }
     }
 
-    static let presets: [(String, Int)] = [("On the day", 0), ("1 day before", 1), ("1 week before", 7)]
+    static let presets: [(String, Int)] = [("On the day", 0), ("1 day before", 1)]
 }
 
 struct PlannedReminder: Equatable, Identifiable, Sendable {
@@ -51,14 +61,15 @@ struct ReminderPlanner {
                              of: day, matchingPolicy: .nextTime, repeatedTimePolicy: .first, direction: .forward)
     }
 
-    func plan(birthdays: [BirthdayValue], configuration: ReminderConfiguration, now: Date) -> ReminderPlan {
-        let settings = configuration.normalized
+    func plan(birthdays: [BirthdayValue], configuration: ReminderConfiguration, now: Date, groupConfigurations: [String: ReminderConfiguration] = [:]) -> ReminderPlan {
         let year = calculator.calendar.component(.year, from: now)
         var nearest: [PlannedReminder] = []
         var candidateCount = 0
         // Three upcoming birthday years cover a year-boundary offset and replenish annual reminders.
         // Keep memory bounded while considering every person and offset fairly.
         for birthday in birthdays {
+            let group = birthday.groupName.flatMap { groupConfigurations[BirthdayGroups.key($0)] }
+            let settings = ReminderConfiguration.resolved(person: birthday.reminderConfiguration, group: group, global: configuration)
             guard calculator.validationMessage(for: birthday, now: now) == nil else { continue }
             for occurrenceYear in year...(year + 2) {
                 guard let occurrence = calculator.observedDate(for: birthday, in: occurrenceYear) else { continue }

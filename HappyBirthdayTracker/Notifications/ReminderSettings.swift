@@ -13,6 +13,16 @@ final class ReminderSettings {
            let decoded = try? JSONDecoder().decode(ReminderConfiguration.self, from: data) {
             configuration = decoded.normalized
         } else { configuration = .default }
+        let migrationKey = "reminderDefaults.onDayAndDayBefore.v1"
+        if !defaults.bool(forKey: migrationKey) {
+            let hadTwentyDayReminder = configuration.offsets.contains(20)
+            configuration.offsets.removeAll { $0 == 20 }
+            if configuration.offsets == [7, 1] || (hadTwentyDayReminder && configuration.offsets.isEmpty) {
+                configuration.offsets = ReminderConfiguration.default.offsets
+            }
+            update(configuration)
+            defaults.set(true, forKey: migrationKey)
+        }
     }
 
     func update(_ configuration: ReminderConfiguration) {

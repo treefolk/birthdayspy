@@ -92,11 +92,11 @@ struct NotificationService {
     let client: any NotificationClient
 
     func reconcile(birthdays: [BirthdayValue], configuration: ReminderConfiguration, now: Date,
-                   timeZone: TimeZone = .current) async throws -> ReminderPlan {
+                   timeZone: TimeZone = .current, groupConfigurations: [String: ReminderConfiguration] = [:]) async throws -> ReminderPlan {
         let existing = await client.pendingReminders()
         let status = await client.authorizationStatus()
         let plan = [.authorized, .provisional, .ephemeral].contains(status)
-            ? ReminderPlanner(timeZone: timeZone).plan(birthdays: birthdays, configuration: configuration, now: now)
+            ? ReminderPlanner(timeZone: timeZone).plan(birthdays: birthdays, configuration: configuration, now: now, groupConfigurations: groupConfigurations)
             : ReminderPlan(reminders: [], isLimited: false)
         let desiredIDs = Set(plan.reminders.map(\.id))
         // Remove obsolete requests first to stay within the notification budget.

@@ -1,8 +1,13 @@
 import SwiftUI
+import UIKit
 import PhotosUI
 import UserNotifications
 import SwiftData
 import UniformTypeIdentifiers
+
+enum SettingsPresentation {
+    static func usesFullScreen(for idiom: UIUserInterfaceIdiom) -> Bool { idiom == .pad }
+}
 
 struct SettingsView: View {
     @Environment(\.modelContext) private var context
@@ -11,7 +16,6 @@ struct SettingsView: View {
     @Environment(BackgroundSettings.self) private var backgroundSettings
     let coordinator: ReminderCoordinator
     @State private var showingAdd = false
-    @State private var offsetText = ""
 
     @State private var exportDocument: BackupDocument?
     @State private var showingExport = false
@@ -22,11 +26,6 @@ struct SettingsView: View {
     @State private var backupBusy = false
 
     private var configuration: ReminderConfiguration { coordinator.settings.configuration }
-    private var newOffset: Int? {
-        guard let value = Int(offsetText), (0...365).contains(value), !configuration.offsets.contains(value) else { return nil }
-        return value
-    }
-
     private var notificationTime: Binding<Date> {
         Binding {
             return ReminderTimeEditor.date(for: configuration)
@@ -69,8 +68,8 @@ struct SettingsView: View {
                     if configuration.offsets.isEmpty { Text("No reminders configured").foregroundStyle(.secondary) }
                     Button("Add Reminder", systemImage: "plus") { showingAdd = true }
                         .accessibilityIdentifier("addReminder")
-                } header: { Text("Reminders") } footer: {
-                    Text("These reminders apply to everyone. Use 0 days for a reminder on the birthday. Removing all reminders turns scheduling off.")
+                } header: { Text("Global reminders") } footer: {
+                    Text("These defaults apply when neither a group nor a person has custom reminders. Use 0 for the birthday itself; remove all to turn off default reminders.")
                 }
                 Section {
                     DatePicker("Notification time", selection: notificationTime, displayedComponents: .hourAndMinute)
@@ -78,7 +77,13 @@ struct SettingsView: View {
                         .environment(\.calendar, ReminderTimeEditor.calendar)
                         .accessibilityIdentifier("notificationTime")
                 } footer: {
-                    Text("Uses your device’s time zone. Reopen the app after traveling to update reminders. If a time doesn’t exist during a daylight-saving change, the next valid time is used.")
+                    Text("Default time for birthdays using global reminders. Uses your device’s time zone. Reopen the app after traveling to update reminders. If a time doesn’t exist during a daylight-saving change, the next valid time is used.")
+                }
+                Section {
+                    NavigationLink("Group reminders") { GroupRemindersView(coordinator: coordinator) }
+                        .accessibilityIdentifier("openGroupReminders")
+                } footer: {
+                    Text("Reminder priority: personal, then group, then global. Only the highest-priority schedule is used.")
                 }
                 Section("Reminder status") {
                     if coordinator.canDeliver {
@@ -113,12 +118,13 @@ struct SettingsView: View {
                 }
                 #endif
             }
+            .accessibilityIdentifier("settingsForm")
             .scrollIndicators(.visible)
             .softBirthdayBackground()
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .fileExporter(isPresented: $showingExport, document: exportDocument, contentType: .json, defaultFilename: "Birthday Backup") { result in
+            .fileExporter(isPresented: $showingExport, document: exportDocument, contentType: .json, defaultFilename: "BirthdaySpy Backup") { result in
                 if case .failure(let error) = result { backupMessage = error.localizedDescription }
             }
             .fileImporter(isPresented: $showingImport, allowedContentTypes: [.json]) { result in
@@ -134,8 +140,9 @@ struct SettingsView: View {
                             guard size <= BirthdayBackup.maximumBytes else { throw BackupError.invalid("Backup exceeds the 100 MB limit.") }
                             return try BirthdayBackup.decode(Data(contentsOf: url))
                         }.value
-                        let existing = try BackupStore.export(context: context).birthdays
-                        preview = await Task.detached { BackupPreview(backup: backup, existing: existing) }.value
+                        let existing = try BackupStore.export(context: context)
+                        let preferences = try context.fetch(FetchDescriptor<BirthdayCategory>()).map(\.name)
+                        preview = await Task.detached { BackupPreview(backup: backup, existing: existing.birthdays, existingGroups: existing.groups ?? [], existingGroupPreferences: preferences) }.value
                         pendingBackup = backup
                     } catch { backupMessage = error.localizedDescription }
                 }
@@ -166,7 +173,7 @@ struct SettingsView: View {
             Button("Import Backup", systemImage: "square.and.arrow.down") { showingImport = true }
                 .disabled(backupBusy).accessibilityIdentifier("importBackup")
         } header: { Text("Backup & Restore") } footer: {
-            Text("Save birthdays and photos to a JSON file in Files. Import adds new birthdays and keeps existing entries and photos. Reminder and appearance settings stay as they are. Backups contain personal information and are not encrypted; choose where you store or share them. The app does not upload your data.")
+            Text("Save birthdays, groups, notes, custom reminders, and photos to a JSON file in Files. Import adds new birthdays and keeps existing entries and photos. Existing group reminder preferences, global defaults, and appearance settings stay as they are. Group schedules are included for new groups. Backups contain personal information and are not encrypted; choose where you store or share them. The app does not upload your data.")
         }
     }
 
@@ -178,6 +185,9 @@ struct SettingsView: View {
                     Section("Import summary") {
                         Text("\(preview.additions.count) birthdays to add")
                         Text("\(preview.duplicates.count) duplicates to skip")
+                        Text("\(preview.groupAdditions.count) groups to add")
+                        Text("\(preview.groupReminderAdditions.count) group reminder schedules to add")
+                        Text("Existing groups keep their reminder settings. Group reminders are restored for new groups and unused defaults.").font(.footnote)
                         Text("Duplicates have the same ID, or the same name (ignoring case and surrounding spaces), day, month, and birth year. The first entry wins within the file. Existing birthdays and photos are never replaced.")
                             .font(.footnote)
                     }
@@ -206,14 +216,14 @@ struct SettingsView: View {
                             do {
                                 let result = try await BackupStore.restoreAsync(backup, context: context)
                                 pendingBackup = nil; preview = nil
-                                backupMessage = "Added \(result.additions.count) birthdays. Skipped \(result.duplicates.count) duplicates."
+                                backupMessage = "Added \(result.additions.count) birthdays, \(result.groupAdditions.count) groups, and \(result.groupReminderAdditions.count) group reminder schedules. Skipped \(result.duplicates.count) duplicates."
                                 Task { await coordinator.reconcile() }
                             } catch {
                                 pendingBackup = nil; preview = nil
                                 backupMessage = "No birthdays were imported. \(error.localizedDescription)"
                             }
                         }
-                    }.disabled(backupBusy || preview?.additions.isEmpty != false)
+                    }.disabled(backupBusy || preview?.hasChanges != true)
                     .accessibilityIdentifier("confirmImportBackup")
                 }
             }
@@ -274,32 +284,11 @@ struct SettingsView: View {
     }
 
     private var addReminderSheet: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Days before birthday", text: $offsetText)
-                        .keyboardType(.numberPad)
-                        .accessibilityIdentifier("reminderDays")
-                } footer: { Text("Enter a unique number from 0 to 365. Use 0 for the birthday itself.") }
-            }
-            .softBirthdayBackground()
-            .navigationTitle("Add Reminder")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showingAdd = false; offsetText = "" } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
-                        guard let newOffset else { return }
-                        var updated = configuration
-                        updated.offsets.append(newOffset)
-                        coordinator.updateSettings(updated)
-                        offsetText = ""
-                        showingAdd = false
-                    }.disabled(newOffset == nil).accessibilityIdentifier("saveReminder")
-                }
-            }
+        ReminderOffsetSheet(existingOffsets: configuration.offsets) { offset in
+            var updated = configuration
+            updated.offsets.append(offset)
+            coordinator.updateSettings(updated)
         }
-        .presentationDetents([.medium, .large])
     }
 }
 
@@ -411,5 +400,87 @@ private struct BackgroundPickerView: View {
         .alert("Couldn’t update background", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK") { errorMessage = nil }
         } message: { Text(errorMessage ?? "Please try again.") }
+    }
+}
+
+private struct GroupReminderTarget: Identifiable {
+    let name: String
+    let configuration: ReminderConfiguration?
+    var id: String { BirthdayGroups.key(name) }
+}
+
+private struct GroupRemindersView: View {
+    @Query private var groups: [BirthdayCategory]
+    @Query private var birthdays: [Birthday]
+    let coordinator: ReminderCoordinator
+    @State private var editing: GroupReminderTarget?
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(BirthdayGroups.names(in: groups.map(\.name) + birthdays.compactMap(\.groupName)), id: \.self) { name in
+                    let configuration = groups.first { $0.key == BirthdayGroups.key(name) }?.reminderConfiguration
+                    Button {
+                        editing = GroupReminderTarget(name: name, configuration: configuration)
+                    } label: {
+                        LabeledContent(name, value: configuration.map { $0.offsets.isEmpty ? "Off" : "Custom" } ?? "Global defaults")
+                    }
+                    .foregroundStyle(.primary)
+                    .accessibilityIdentifier("groupReminders-\(name)")
+                }
+            } footer: {
+                Text("Group reminders replace global defaults for members of that group. A person’s custom reminders always take priority.")
+            }
+        }
+        .softBirthdayBackground()
+        .navigationTitle("Group reminders")
+        .sheet(item: $editing) { target in
+            GroupReminderForm(target: target, globalConfiguration: coordinator.settings.configuration) {
+                Task { await coordinator.reconcile() }
+            }
+        }
+    }
+}
+
+private struct GroupReminderForm: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    let target: GroupReminderTarget
+    let globalConfiguration: ReminderConfiguration
+    let onSaved: () -> Void
+    @State private var configuration: ReminderConfiguration?
+    @State private var error: String?
+
+    init(target: GroupReminderTarget, globalConfiguration: ReminderConfiguration, onSaved: @escaping () -> Void) {
+        self.target = target
+        self.globalConfiguration = globalConfiguration
+        self.onSaved = onSaved
+        _configuration = State(initialValue: target.configuration)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ReminderOverrideEditor(configuration: $configuration, defaultConfiguration: globalConfiguration,
+                                   groupScope: true, title: target.name + " Reminders")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") {
+                            do {
+                                try BirthdayGroupStore.setReminders(configuration, for: target.name, context: context)
+                                try context.save()
+                                onSaved()
+                                dismiss()
+                            } catch {
+                                context.rollback()
+                                self.error = "Your changes weren’t saved. \(error.localizedDescription)"
+                            }
+                        }.accessibilityIdentifier("saveGroupReminders")
+                    }
+                }
+                .alert("Couldn’t save group reminders", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+                    Button("OK") { error = nil }
+                } message: { Text(error ?? "Please try again.") }
+        }
     }
 }

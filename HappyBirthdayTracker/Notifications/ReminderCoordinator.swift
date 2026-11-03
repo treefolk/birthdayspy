@@ -43,8 +43,9 @@ final class ReminderCoordinator {
             do {
                 status = await client.authorizationStatus()
                 let birthdays = try context.fetch(FetchDescriptor<Birthday>()).map(\.value)
+                let groupConfigurations = try BirthdayGroupStore.reminderConfigurations(context: context)
                 let plan = try await NotificationService(client: client).reconcile(
-                    birthdays: birthdays, configuration: settings.configuration, now: .now)
+                    birthdays: birthdays, configuration: settings.configuration, now: .now, groupConfigurations: groupConfigurations)
                 scheduledCount = plan.reminders.count
                 nextReminder = plan.reminders.first?.fireDate
                 scheduledThrough = plan.reminders.last?.fireDate

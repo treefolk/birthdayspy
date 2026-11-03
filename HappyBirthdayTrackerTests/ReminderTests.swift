@@ -1,5 +1,6 @@
 import XCTest
 import UIKit
+import SwiftUI
 import SwiftData
 import UserNotifications
 @testable import HappyBirthdayTracker
@@ -21,7 +22,174 @@ final class ReminderTests: XCTestCase {
         XCTAssertEqual(one.reminders.first?.fireDate, try date(2025, 6, 9, 9, 30))
         XCTAssertEqual(one.reminders.first?.body, "Anna’s birthday is tomorrow. Turns 35.")
         let multiple = planner.plan(birthdays: [birthday], configuration: .default, now: now)
-        XCTAssertEqual(Array(multiple.reminders.prefix(2)).map(\.fireDate), [try date(2025, 6, 3, 9), try date(2025, 6, 9, 9)])
+        XCTAssertEqual(Array(multiple.reminders.prefix(2)).map(\.fireDate), [try date(2025, 6, 9, 9), try date(2025, 6, 10, 9)])
+    }
+
+    func testIndividualRemindersOverrideGlobalDaysAndTimeWithoutAffectingOthers() throws {
+        let inherited = BirthdayValue(name: "Global", day: 10, month: 6)
+        let custom = BirthdayValue(name: "Custom", day: 10, month: 6,
+                                   reminderConfiguration: .init(offsets: [7, 0], hour: 14, minute: 35))
+        let disabled = BirthdayValue(name: "Off", day: 10, month: 6,
+                                     reminderConfiguration: .init(offsets: [], hour: 9, minute: 0))
+        let now = try date(2025, 1, 1)
+        let plan = planner.plan(birthdays: [inherited, custom, disabled], configuration: .default, now: now)
+        XCTAssertEqual(Array(plan.reminders.filter { $0.birthdayID == inherited.id }.prefix(2)).map(\.fireDate),
+                       [try date(2025, 6, 9, 9), try date(2025, 6, 10, 9)])
+        XCTAssertEqual(Array(plan.reminders.filter { $0.birthdayID == custom.id }.prefix(2)).map(\.fireDate),
+                       [try date(2025, 6, 3, 14, 35), try date(2025, 6, 10, 14, 35)])
+        XCTAssertFalse(plan.reminders.contains { $0.birthdayID == disabled.id })
+        let changed = planner.plan(birthdays: [inherited, custom, disabled],
+                                   configuration: .init(offsets: [2], hour: 8, minute: 15), now: now)
+        XCTAssertEqual(changed.reminders.first { $0.birthdayID == inherited.id }?.fireDate, try date(2025, 6, 8, 8, 15))
+        XCTAssertEqual(changed.reminders.filter { $0.birthdayID == custom.id }, plan.reminders.filter { $0.birthdayID == custom.id })
+        let defaultsOff = planner.plan(birthdays: [inherited, custom, disabled],
+                                       configuration: .init(offsets: [], hour: 9, minute: 0), now: now)
+        XCTAssertEqual(defaultsOff.reminders, plan.reminders.filter { $0.birthdayID == custom.id })
+    }
+
+    func testCustomReminderLeapDayAndNormalization() throws {
+        let custom = BirthdayValue(name: "Leap", day: 29, month: 2,
+                                   reminderConfiguration: .init(offsets: [1, 1, 366, -1], hour: 14, minute: 35))
+        let plan = planner.plan(birthdays: [custom], configuration: .default, now: try date(2025, 1, 1))
+        XCTAssertEqual(plan.reminders.first?.fireDate, try date(2025, 2, 27, 14, 35))
+        XCTAssertEqual(plan.reminders.count, 3)
+        XCTAssertEqual(Set(plan.reminders.map(\.id)).count, 3)
+    }
+
+    @MainActor func testIndividualReminderChangesCancelObsoleteNotificationsAndRestoreDefaults() async throws {
+        let client = FakeNotificationClient()
+        let service = NotificationService(client: client)
+        let now = try date(2025, 1, 1)
+        let original = BirthdayValue(name: "Anna", day: 10, month: 6)
+        let other = BirthdayValue(name: "Bob", day: 12, month: 6)
+        _ = try await service.reconcile(birthdays: [original, other], configuration: .default, now: now, timeZone: zone)
+        let initial = client.pending
+        let custom = BirthdayValue(id: original.id, name: "Anna", day: 10, month: 6,
+                                   reminderConfiguration: .init(offsets: [3, 0], hour: 15, minute: 20))
+        _ = try await service.reconcile(birthdays: [custom, other], configuration: .default, now: now, timeZone: zone)
+        let requests = client.pending.values.filter { $0.birthdayID == original.id }
+        XCTAssertEqual(requests.count, 6)
+        XCTAssertFalse(requests.contains { $0.id.hasSuffix(".1") })
+        XCTAssertEqual(requests.map(\.fireDate).min(), try date(2025, 6, 7, 15, 20))
+        XCTAssertTrue(requests.allSatisfy { calculator.calendar.component(.hour, from: $0.fireDate) == 15 })
+        XCTAssertEqual(client.pending.filter { $0.value.birthdayID == other.id }, initial.filter { $0.value.birthdayID == other.id })
+        let off = BirthdayValue(id: original.id, name: "Anna", day: 10, month: 6,
+                                reminderConfiguration: .init(offsets: [], hour: 15, minute: 20))
+        _ = try await service.reconcile(birthdays: [off, other], configuration: .default, now: now, timeZone: zone)
+        XCTAssertFalse(client.pending.values.contains { $0.birthdayID == original.id })
+        _ = try await service.reconcile(birthdays: [original, other], configuration: .default, now: now, timeZone: zone)
+        XCTAssertEqual(client.pending, initial)
+    }
+
+    func testReminderPriorityIsPersonalThenGroupThenGlobalIncludingDisabledSchedules() throws {
+        let global = ReminderConfiguration(offsets: [1], hour: 9, minute: 0)
+        let group = ReminderConfiguration(offsets: [7], hour: 14, minute: 35)
+        let personal = ReminderConfiguration(offsets: [3], hour: 17, minute: 10)
+        let off = ReminderConfiguration(offsets: [], hour: 10, minute: 0)
+        let inherited = BirthdayValue(name: "Group", day: 10, month: 6, groupName: "FAMILY")
+        let person = BirthdayValue(name: "Personal", day: 10, month: 6, reminderConfiguration: personal, groupName: "Family")
+        let personOff = BirthdayValue(name: "Person Off", day: 10, month: 6, reminderConfiguration: off, groupName: "Family")
+        let noGroup = BirthdayValue(name: "Global", day: 10, month: 6)
+        let groupDefault = BirthdayValue(name: "Friends", day: 10, month: 6, groupName: "Friends")
+        let birthdays = [inherited, person, personOff, noGroup, groupDefault]
+        let now = try date(2025, 1, 1)
+        let result = planner.plan(birthdays: birthdays, configuration: global, now: now, groupConfigurations: ["family": group])
+        XCTAssertEqual(result.reminders.first { $0.birthdayID == inherited.id }?.fireDate, try date(2025, 6, 3, 14, 35))
+        XCTAssertEqual(result.reminders.first { $0.birthdayID == person.id }?.fireDate, try date(2025, 6, 7, 17, 10))
+        for value in [noGroup, groupDefault] {
+            XCTAssertEqual(result.reminders.first { $0.birthdayID == value.id }?.fireDate, try date(2025, 6, 9, 9))
+        }
+        XCTAssertFalse(result.reminders.contains { $0.birthdayID == personOff.id })
+        XCTAssertEqual(result.reminders.count, 12, "Schedules must replace each other, not combine")
+        let groupOff = planner.plan(birthdays: birthdays, configuration: global, now: now, groupConfigurations: ["family": off])
+        XCTAssertFalse(groupOff.reminders.contains { $0.birthdayID == inherited.id })
+        XCTAssertEqual(groupOff.reminders.filter { $0.birthdayID == person.id }, result.reminders.filter { $0.birthdayID == person.id })
+        let globalOff = planner.plan(birthdays: birthdays, configuration: off, now: now, groupConfigurations: ["family": group])
+        XCTAssertEqual(globalOff.reminders.count, 6)
+        let reset = planner.plan(birthdays: birthdays, configuration: global, now: now)
+        XCTAssertEqual(reset.reminders.first { $0.birthdayID == inherited.id }?.fireDate, try date(2025, 6, 9, 9))
+        XCTAssertEqual(reset.reminders.filter { $0.birthdayID == person.id }, result.reminders.filter { $0.birthdayID == person.id })
+    }
+
+    @MainActor func testMovingBetweenGroupsReplacesOldNotificationsAndPersonalStillWins() async throws {
+        let client = FakeNotificationClient()
+        let service = NotificationService(client: client)
+        let global = ReminderConfiguration(offsets: [1], hour: 9, minute: 0)
+        let group = ReminderConfiguration(offsets: [7], hour: 14, minute: 35)
+        let now = try date(2025, 1, 1)
+        let id = UUID()
+        let family = BirthdayValue(id: id, name: "Anna", day: 10, month: 6, groupName: "Family")
+        _ = try await service.reconcile(birthdays: [family], configuration: global, now: now, timeZone: zone, groupConfigurations: ["family": group])
+        XCTAssertTrue(client.pending.keys.allSatisfy { $0.hasSuffix(".7") })
+        let friends = BirthdayValue(id: id, name: "Anna", day: 10, month: 6, groupName: "Friends")
+        _ = try await service.reconcile(birthdays: [friends], configuration: global, now: now, timeZone: zone, groupConfigurations: ["family": group])
+        XCTAssertEqual(client.pending.count, 3)
+        XCTAssertTrue(client.pending.keys.allSatisfy { $0.hasSuffix(".1") })
+        XCTAssertEqual(client.pending.values.map(\.fireDate).min(), try date(2025, 6, 9, 9))
+        let custom = BirthdayValue(id: id, name: "Anna", day: 10, month: 6,
+                                   reminderConfiguration: .init(offsets: [0], hour: 17, minute: 20), groupName: "Family")
+        _ = try await service.reconcile(birthdays: [custom], configuration: global, now: now, timeZone: zone, groupConfigurations: ["family": group])
+        XCTAssertTrue(client.pending.keys.allSatisfy { $0.hasSuffix(".0") })
+        XCTAssertEqual(client.pending.values.map(\.fireDate).min(), try date(2025, 6, 10, 17, 20))
+        _ = try await service.reconcile(birthdays: [family], configuration: global, now: now, timeZone: zone, groupConfigurations: ["family": group])
+        XCTAssertTrue(client.pending.keys.allSatisfy { $0.hasSuffix(".7") })
+    }
+
+    @MainActor func testCoordinatorUsesSavedGroupSchedulesAndReconcilesGroupChanges() async throws {
+        let container = try ModelContainer(for: Birthday.self, BirthdayCategory.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let context = container.mainContext
+        let suite = "GroupReminders.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = ReminderSettings(defaults: defaults)
+        settings.update(.init(offsets: [1], hour: 9, minute: 0))
+        let client = FakeNotificationClient()
+        let coordinator = ReminderCoordinator(context: context, settings: settings, client: client)
+        let birthday = Birthday(value: .init(name: "Anna", day: 10, month: 6, groupName: "Family"))
+        context.insert(birthday)
+        try BirthdayGroupStore.setReminders(.init(offsets: [7], hour: 14, minute: 35), for: "Family", context: context)
+        try context.save()
+        await coordinator.reconcile()
+        XCTAssertFalse(client.pending.isEmpty)
+        XCTAssertTrue(client.pending.keys.allSatisfy { $0.hasSuffix(".7") })
+        XCTAssertTrue(client.pending.values.allSatisfy { BirthdayCalculator().calendar.component(.hour, from: $0.fireDate) == 14 })
+        try BirthdayGroupStore.setReminders(.init(offsets: [], hour: 14, minute: 35), for: "Family", context: context)
+        try context.save()
+        await coordinator.reconcile()
+        XCTAssertTrue(client.pending.isEmpty)
+        try BirthdayGroupStore.setReminders(nil, for: "Family", context: context)
+        try context.save()
+        await coordinator.reconcile()
+        XCTAssertFalse(client.pending.isEmpty)
+        XCTAssertTrue(client.pending.keys.allSatisfy { $0.hasSuffix(".1") })
+        XCTAssertTrue(client.pending.values.allSatisfy { BirthdayCalculator().calendar.component(.hour, from: $0.fireDate) == 9 })
+    }
+
+    @MainActor func testGroupRemindersPersistOffAndResetForDefaultAndCustomGroups() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".store")
+        defer { for suffix in ["", "-shm", "-wal"] { try? FileManager.default.removeItem(atPath: url.path + suffix) } }
+        func open() throws -> ModelContainer {
+            try ModelContainer(for: Birthday.self, BirthdayCategory.self, configurations: ModelConfiguration(url: url, cloudKitDatabase: .none))
+        }
+        let custom = ReminderConfiguration(offsets: [7, 0], hour: 16, minute: 45)
+        do {
+            let container = try open()
+            try BirthdayGroupStore.include(["Team"], context: container.mainContext)
+            for name in ["Family", "Team"] { try BirthdayGroupStore.setReminders(custom, for: name, context: container.mainContext) }
+            try container.mainContext.save()
+        }
+        do {
+            let container = try open()
+            XCTAssertEqual(try BirthdayGroupStore.reminderConfigurations(context: container.mainContext), ["family": custom, "team": custom])
+            try BirthdayGroupStore.setReminders(.init(offsets: [], hour: 16, minute: 45), for: "family", context: container.mainContext)
+            try BirthdayGroupStore.setReminders(nil, for: "Team", context: container.mainContext)
+            try container.mainContext.save()
+        }
+        let container = try open()
+        let configs = try BirthdayGroupStore.reminderConfigurations(context: container.mainContext)
+        XCTAssertEqual(configs["family"]?.offsets, [])
+        XCTAssertNil(configs["team"])
+        XCTAssertEqual(try container.mainContext.fetchCount(FetchDescriptor<BirthdayCategory>()), 2)
     }
 
     func testMonthAndYearBoundaries() throws {
@@ -105,17 +273,17 @@ final class ReminderTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
 
         let settings = BackgroundSettings(defaults: defaults)
-        XCTAssertEqual(settings.selection, .softGlow)
-        settings.select(.handpan)
+        XCTAssertEqual(settings.selection, .psytrance)
+        settings.select(.psytrance)
 
-        XCTAssertEqual(BackgroundSettings(defaults: defaults).selection, .handpan)
+        XCTAssertEqual(BackgroundSettings(defaults: defaults).selection, .psytrance)
     }
 
     @MainActor
-    func testDefaultBackgroundIsCalmSoftGlow() {
+    func testDefaultBackgroundIsRemainingArtwork() {
         let settings = BackgroundSettings(defaults: UserDefaults(suiteName: "BackgroundCalmTest")!)
-        XCTAssertEqual(settings.selection, .softGlow)
-        XCTAssertNil(settings.selection.assetName)
+        XCTAssertEqual(settings.selection, .psytrance)
+        XCTAssertEqual(settings.selection.assetName, "BackgroundPsytrance")
     }
 
     @MainActor
@@ -129,7 +297,7 @@ final class ReminderTests: XCTestCase {
     func testEnableRemindersRequestsPermissionDirectly() async throws {
         let client = FakeNotificationClient()
         client.status = .notDetermined
-        let container = try ModelContainer(for: Birthday.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try ModelContainer(for: Birthday.self, BirthdayCategory.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let coordinator = ReminderCoordinator(context: ModelContext(container), settings: ReminderSettings(defaults: UserDefaults(suiteName: "PermissionFlowTest")!), client: client)
         await coordinator.enableReminders()
         XCTAssertEqual(client.permissionRequests, 1)
@@ -153,8 +321,27 @@ final class ReminderTests: XCTestCase {
         XCTAssertEqual(english.birthdayDescription(for: value), "June 12")
     }
 
+    @MainActor
+    func testDefaultReminderMigrationPreservesTimeAndCustomChoices() throws {
+        let cases: [([Int], [Int])] = [([7, 1], [1, 0]), ([20, 7, 1], [1, 0]),
+                                      ([20], [1, 0]), ([20, 3, 1], [3, 1]), ([], [])]
+        XCTAssertEqual(ReminderConfiguration.default.offsets, [1, 0])
+        for (old, expected) in cases {
+            let suite = "ReminderMigration.\(UUID())"
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.set(try JSONEncoder().encode(ReminderConfiguration(offsets: old, hour: 14, minute: 35)),
+                         forKey: "reminderConfiguration.v1")
+            let settings = ReminderSettings(defaults: defaults)
+            XCTAssertEqual(settings.configuration, .init(offsets: expected, hour: 14, minute: 35))
+            XCTAssertEqual(ReminderSettings(defaults: defaults).configuration, settings.configuration)
+            settings.update(.init(offsets: [3], hour: 8, minute: 15))
+            XCTAssertEqual(ReminderSettings(defaults: defaults).configuration.offsets, [3])
+        }
+    }
+
     func testReminderPresetsAreFriendly() {
-        XCTAssertEqual(ReminderConfiguration.presets.map(\.1), [0, 1, 7])
+        XCTAssertEqual(ReminderConfiguration.presets.map(\.1), [0, 1])
         XCTAssertEqual(ReminderConfiguration.label(for: 7), "7 days before")
     }
 
@@ -165,7 +352,7 @@ final class ReminderTests: XCTestCase {
         let suite = "ReminderStatus.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let container = try ModelContainer(for: Birthday.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try ModelContainer(for: Birthday.self, BirthdayCategory.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let context = ModelContext(container)
         for index in 0..<40 { context.insert(Birthday(value: .init(name: "Person \(index)", day: 20, month: 10))) }
         try context.save()
@@ -221,13 +408,13 @@ final class ReminderTests: XCTestCase {
     }
 
     @MainActor
-    func testRemovedBackgroundSelectionsFallBackToSoftGlow() throws {
+    func testLegacyBackgroundSelectionsFallBackToDefault() throws {
         let suite = "RemovedBackgroundTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         for removed in ["softPaper", "pastelWatercolor"] {
             defaults.set(removed, forKey: BackgroundChoice.storageKey)
-            XCTAssertEqual(BackgroundSettings(defaults: defaults).selection, .softGlow)
+            XCTAssertEqual(BackgroundSettings(defaults: defaults).selection, .psytrance)
         }
     }
 
@@ -243,7 +430,7 @@ final class ReminderTests: XCTestCase {
         }
         let settings = BackgroundSettings(defaults: defaults, customImageURL: url)
         settings.select(.custom)
-        XCTAssertEqual(settings.selection, .softGlow)
+        XCTAssertEqual(settings.selection, .psytrance)
         let image = UIGraphicsImageRenderer(size: CGSize(width: 3000, height: 1500)).image { context in
             UIColor.red.setFill()
             context.fill(CGRect(x: 0, y: 0, width: 3000, height: 1500))
@@ -258,7 +445,7 @@ final class ReminderTests: XCTestCase {
         let reopened = BackgroundSettings(defaults: defaults, customImageURL: url)
         XCTAssertEqual(reopened.selection, .custom)
         XCTAssertEqual(reopened.customImageData, saved)
-        reopened.select(.handpan)
+        reopened.select(.psytrance)
         XCTAssertEqual(reopened.customImageData, saved)
         let replacement = UIGraphicsImageRenderer(size: CGSize(width: 50, height: 100)).image { context in
             UIColor.blue.setFill()
@@ -272,7 +459,7 @@ final class ReminderTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: url), reopened.customImageData)
         try reopened.removeCustomBackground()
         XCTAssertNil(reopened.customImageData)
-        XCTAssertEqual(reopened.selection, .softGlow)
+        XCTAssertEqual(reopened.selection, .psytrance)
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
         XCTAssertNil(BackgroundSettings(defaults: defaults, customImageURL: url).customImageData)
         try reopened.removeCustomBackground()
@@ -289,21 +476,21 @@ final class ReminderTests: XCTestCase {
             try? FileManager.default.removeItem(at: directory)
         }
         defaults.set("custom", forKey: BackgroundChoice.storageKey)
-        XCTAssertEqual(BackgroundSettings(defaults: defaults, customImageURL: url).selection, .softGlow)
+        XCTAssertEqual(BackgroundSettings(defaults: defaults, customImageURL: url).selection, .psytrance)
         let settings = BackgroundSettings(defaults: defaults, customImageURL: url)
         let data = try XCTUnwrap(UIGraphicsImageRenderer(size: CGSize(width: 10, height: 10)).image { _ in }.pngData())
         try settings.saveCustomBackground(data)
-        settings.select(.handpan)
+        settings.select(.psytrance)
         try settings.removeCustomBackground()
-        XCTAssertEqual(settings.selection, .handpan)
+        XCTAssertEqual(settings.selection, .psytrance)
         try Data([1, 2, 3]).write(to: url)
         defaults.set("custom", forKey: BackgroundChoice.storageKey)
-        XCTAssertEqual(BackgroundSettings(defaults: defaults, customImageURL: url).selection, .softGlow)
+        XCTAssertEqual(BackgroundSettings(defaults: defaults, customImageURL: url).selection, .psytrance)
         // A failed write must leave the existing selection intact.
         let blocked = BackgroundSettings(defaults: defaults, customImageURL: url.appendingPathComponent("blocked.jpg"))
-        blocked.select(.handpan)
+        blocked.select(.psytrance)
         XCTAssertThrowsError(try blocked.saveCustomBackground(data))
-        XCTAssertEqual(blocked.selection, .handpan)
+        XCTAssertEqual(blocked.selection, .psytrance)
         XCTAssertNil(blocked.customImageData)
     }
 
@@ -316,6 +503,55 @@ final class ReminderTests: XCTestCase {
         let versions = entries.map(\.version)
         XCTAssertEqual(versions, versions.sorted { $0.compare($1, options: .numeric) == .orderedDescending })
         XCTAssertTrue(Set(["1.0", "1.1", "1.2"]).isSubset(of: Set(versions)))
+    }
+
+    @MainActor
+    func testRemovedBackgroundsFallBackToRemainingArtwork() throws {
+        let suite = "RemovedBackgroundTests.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertEqual(BackgroundChoice.defaultChoice, .psytrance)
+        XCTAssertEqual(Set(BackgroundChoice.allCases), [.custom, .softGlow, .psytrance])
+        for removed in ["birthdayCartoon", "japaneseKawaii", "retroPop", "clayCharacters",
+                        "celestialNight", "scandinavianFolk", "techno", "drumAndBass", "handpan"] {
+            defaults.set(removed, forKey: BackgroundChoice.storageKey)
+            XCTAssertEqual(BackgroundSettings(defaults: defaults).selection, .psytrance)
+        }
+        defaults.set("softGlow", forKey: BackgroundChoice.storageKey)
+        XCTAssertEqual(BackgroundSettings(defaults: defaults).selection, .softGlow)
+    }
+
+    @MainActor
+    func testTextThemeFollowsBackgroundBrightness() throws {
+        let suite = "BackgroundContrastTests.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let url = directory.appendingPathComponent("custom.jpg")
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let settings = BackgroundSettings(defaults: defaults, customImageURL: url)
+        XCTAssertEqual(settings.preferredColorScheme, .dark)
+        for (color, expected) in [(UIColor.black, ColorScheme.dark), (UIColor.white, ColorScheme.light)] {
+            let image = UIGraphicsImageRenderer(size: CGSize(width: 10, height: 10)).image { context in
+                color.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 10, height: 10))
+            }
+            try settings.saveCustomBackground(try XCTUnwrap(image.pngData()))
+            XCTAssertEqual(settings.preferredColorScheme, expected)
+            XCTAssertEqual(BackgroundSettings(defaults: defaults, customImageURL: url).preferredColorScheme, expected)
+        }
+        settings.select(.softGlow)
+        XCTAssertNil(settings.preferredColorScheme)
+        settings.select(.psytrance)
+        XCTAssertEqual(settings.preferredColorScheme, .dark)
+    }
+
+    func testSettingsUsesFullScreenOnIPadInAllSizeClasses() {
+        XCTAssertTrue(SettingsPresentation.usesFullScreen(for: .pad))
+        XCTAssertFalse(SettingsPresentation.usesFullScreen(for: .phone))
+        XCTAssertFalse(SettingsPresentation.usesFullScreen(for: .mac))
     }
 
     func testEverySelectableBackgroundAssetIsBundled() throws {
@@ -366,7 +602,7 @@ final class ReminderTests: XCTestCase {
 
     @MainActor
     func testReconciliationRetainsUnchangedRequestsAndReportsPartialFailure() async throws {
-        let container = try ModelContainer(for: Birthday.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try ModelContainer(for: Birthday.self, BirthdayCategory.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let client = FakeNotificationClient()
         let suite = "PartialFailure.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

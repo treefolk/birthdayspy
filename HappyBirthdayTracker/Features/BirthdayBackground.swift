@@ -1,22 +1,15 @@
+import CoreImage
 import Observation
 import SwiftUI
 import UIKit
 
 enum BackgroundChoice: String, CaseIterable, Identifiable {
+    static let defaultChoice: BackgroundChoice = .psytrance
     static let storageKey = "selectedBackground.v1"
 
     case custom
     case softGlow
-    case birthdayCartoon
-    case japaneseKawaii
-    case retroPop
-    case clayCharacters
-    case celestialNight
-    case scandinavianFolk
     case psytrance
-    case techno
-    case drumAndBass
-    case handpan
 
     var id: String { rawValue }
 
@@ -24,47 +17,26 @@ enum BackgroundChoice: String, CaseIterable, Identifiable {
         switch self {
         case .custom: "My Photo"
         case .softGlow: "Soft Glow"
-        case .birthdayCartoon: "Birthday Cartoon"
-        case .japaneseKawaii: "Japanese Kawaii"
-        case .retroPop: "Retro Pop"
-        case .clayCharacters: "Clay Characters"
-        case .celestialNight: "Celestial Night"
-        case .scandinavianFolk: "Folk Garden"
         case .psytrance: "Psytrance"
-        case .techno: "Techno"
-        case .drumAndBass: "Drum & Bass"
-        case .handpan: "Handpan"
         }
     }
 
     var assetName: String? {
         switch self {
         case .custom, .softGlow: nil
-        case .birthdayCartoon: "BackgroundBirthdayCartoon"
-        case .japaneseKawaii: "BackgroundJapaneseKawaii"
-        case .retroPop: "BackgroundRetroPop"
-        case .clayCharacters: "BackgroundClayCharacters"
-        case .celestialNight: "BackgroundCelestialNight"
-        case .scandinavianFolk: "BackgroundScandinavianFolk"
         case .psytrance: "BackgroundPsytrance"
-        case .techno: "BackgroundTechno"
-        case .drumAndBass: "BackgroundDrumAndBass"
-        case .handpan: "BackgroundHandpan"
         }
     }
 
-    var isDarkArtwork: Bool {
-        switch self {
-        case .celestialNight, .psytrance, .techno, .drumAndBass: true
-        default: false
-        }
-    }
+    var isDarkArtwork: Bool { self == .psytrance }
+
 }
 
 @MainActor @Observable
 final class BackgroundSettings {
     private let defaults: UserDefaults
     private let customImageURL: URL
+    private(set) var customImageIsDark = false
     private(set) var customImageData: Data?
     private(set) var selection: BackgroundChoice
 
@@ -74,10 +46,30 @@ final class BackgroundSettings {
             .appendingPathComponent("Backgrounds/custom.jpg")
         if let data = try? Data(contentsOf: self.customImageURL), UIImage(data: data) != nil {
             customImageData = data
+            customImageIsDark = Self.isDarkImage(data)
         }
         selection = defaults.string(forKey: BackgroundChoice.storageKey)
-            .flatMap(BackgroundChoice.init(rawValue:)) ?? .softGlow
-        if selection == .custom && customImageData == nil { selection = .softGlow }
+            .flatMap(BackgroundChoice.init(rawValue:)) ?? BackgroundChoice.defaultChoice
+        if selection == .custom && customImageData == nil { selection = BackgroundChoice.defaultChoice }
+    }
+
+    var preferredColorScheme: ColorScheme? {
+        switch selection {
+        case .softGlow: nil
+        case .psytrance: .dark
+        case .custom: customImageIsDark ? .dark : .light
+        }
+    }
+
+    static func isDarkImage(_ data: Data) -> Bool {
+        guard let image = CIImage(data: data) else { return false }
+        let average = image.applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: image.extent)])
+        var pixel = [UInt8](repeating: 0, count: 4)
+        CIContext().render(average, toBitmap: &pixel, rowBytes: 4,
+                           bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBA8,
+                           colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+        let brightness = (0.2126 * Double(pixel[0]) + 0.7152 * Double(pixel[1]) + 0.0722 * Double(pixel[2])) / 255
+        return brightness < 0.5
     }
 
     func select(_ choice: BackgroundChoice) {
@@ -95,6 +87,7 @@ final class BackgroundSettings {
         try FileManager.default.createDirectory(at: customImageURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try jpeg.write(to: customImageURL, options: .atomic)
         customImageData = jpeg
+        customImageIsDark = Self.isDarkImage(jpeg)
         select(.custom)
     }
 
@@ -103,7 +96,7 @@ final class BackgroundSettings {
             try FileManager.default.removeItem(at: customImageURL)
         }
         customImageData = nil
-        if selection == .custom { select(.softGlow) }
+        if selection == .custom { select(BackgroundChoice.defaultChoice) }
     }
 
 }
@@ -192,11 +185,21 @@ private struct BirthdayBackground: View {
     }
 }
 
-extension View {
-    func softBirthdayBackground(subdued: Bool = false) -> some View {
-        scrollContentBackground(.hidden)
+private struct AdaptiveBirthdayBackground: ViewModifier {
+    @Environment(BackgroundSettings.self) private var settings
+    let subdued: Bool
+
+    func body(content: Content) -> some View {
+        content.scrollContentBackground(.hidden)
             .background { BirthdayBackground(subdued: subdued) }
+            .preferredColorScheme(settings.preferredColorScheme)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarBackground(.regularMaterial, for: .navigationBar)
+    }
+}
+
+extension View {
+    func softBirthdayBackground(subdued: Bool = false) -> some View {
+        modifier(AdaptiveBirthdayBackground(subdued: subdued))
     }
 }
