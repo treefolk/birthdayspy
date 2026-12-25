@@ -2,6 +2,18 @@ import XCTest
 @testable import HappyBirthdayTracker
 
 final class LocalizationTests: XCTestCase {
+    func testPrivacyAndSupportDestinations() {
+        XCTAssertEqual(BirthdaySpyLinks.email.absoluteString, "mailto:birthdayspy.support@gmail.com")
+        for language in AppLanguage.allCases {
+            let suffix = language == .ukrainian ? "uk/" : ""
+            XCTAssertEqual(BirthdaySpyLinks.privacy(language).absoluteString, "https://treefolk.github.io/birthdayspy/privacy/" + suffix)
+            XCTAssertEqual(BirthdaySpyLinks.support(language).absoluteString, "https://treefolk.github.io/birthdayspy/support/" + suffix)
+        }
+        for key in ["Privacy & Support", "Privacy Policy", "Help & FAQ", "Contact Support"] {
+            XCTAssertNotEqual(AppLocalization.string(key, language: .ukrainian), key)
+        }
+    }
+
     func testEnglishDefaultAndPersistedLanguage() throws {
         let suite = "LanguageTests.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

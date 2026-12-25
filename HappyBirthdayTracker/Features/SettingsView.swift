@@ -5,6 +5,16 @@ import UserNotifications
 import SwiftData
 import UniformTypeIdentifiers
 
+enum BirthdaySpyLinks {
+    static let email = URL(string: "mailto:birthdayspy.support@gmail.com")!
+    static func privacy(_ language: AppLanguage) -> URL {
+        URL(string: "https://treefolk.github.io/birthdayspy/privacy/" + (language == .ukrainian ? "uk/" : ""))!
+    }
+    static func support(_ language: AppLanguage) -> URL {
+        URL(string: "https://treefolk.github.io/birthdayspy/support/" + (language == .ukrainian ? "uk/" : ""))!
+    }
+}
+
 enum SettingsPresentation {
     static func usesFullScreen(for idiom: UIUserInterfaceIdiom) -> Bool { idiom == .pad }
 }
@@ -126,7 +136,24 @@ struct SettingsView: View {
                     Button(L("Update reminders")) { Task { await coordinator.reconcile() } }
                 }
                 backupSection
-                Section(L("Privacy")) {
+                Section {
+                    let language = AppLanguage(rawValue: appLanguage) ?? .english
+                    Link(destination: BirthdaySpyLinks.privacy(language)) {
+                        Label(L("Privacy Policy"), systemImage: "hand.raised")
+                    }
+                    Link(destination: BirthdaySpyLinks.support(language)) {
+                        Label(L("Help & FAQ"), systemImage: "questionmark.circle")
+                    }
+                    Link(destination: BirthdaySpyLinks.email) {
+                        Label {
+                            VStack(alignment: .leading) {
+                                Text(L("Contact Support"))
+                                Text(verbatim: "birthdayspy.support@gmail.com")
+                                    .font(.footnote).textSelection(.enabled)
+                            }
+                        } icon: { Image(systemName: "envelope") }
+                    }
+                } header: { Text(L("Privacy & Support")) } footer: {
                     Text(L("Your birthdays stay on this device. No account, Contacts access, or internet connection is needed."))
                 }
                 #if DEBUG
