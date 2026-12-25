@@ -4,6 +4,22 @@ import UIKit
 @testable import HappyBirthdayTracker
 
 final class BackupTests: XCTestCase {
+    func testOnlySuccessfulExportsUpdateSavedDate() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let cancelled = Result<URL, Error>.failure(CocoaError(.userCancelled))
+        BackupExportHistory.record(cancelled, in: defaults)
+        XCTAssertNil(defaults.object(forKey: BackupExportHistory.key))
+        let success = Result<URL, Error>.success(URL(fileURLWithPath: "/backup.json"))
+        for timestamp in [100.0, 200.0] {
+            BackupExportHistory.record(success, at: Date(timeIntervalSince1970: timestamp), in: defaults)
+            BackupExportHistory.record(.failure(CocoaError(.fileWriteNoPermission)), in: defaults)
+            BackupExportHistory.record(cancelled, in: defaults)
+            XCTAssertEqual(UserDefaults(suiteName: suite)?.double(forKey: BackupExportHistory.key), timestamp)
+        }
+    }
+
     @MainActor private func store() throws -> ModelContainer {
         let container = try ModelContainer(for: Birthday.self, BirthdayCategory.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         container.mainContext.autosaveEnabled = false

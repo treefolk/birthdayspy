@@ -1,11 +1,13 @@
-# Birthday icon review
+# Birthday Spy cream lettering icons
 
-Original cake-and-candle icon generated with the built-in imagegen tool. Lavender, peach, ivory and gold match the app's Soft Glow palette. No text.
+Generated with the built-in imagegen tool from the original cake icon. The selected design keeps the lavender, peach, ivory and gold palette and uses physical buttercream lettering spelling “Birthday Spy”.
 
-The app catalog references `AppIconBirthday.png`: 1024 × 1024, opaque RGB PNG. Xcode derives the iPhone and iPad icon sizes from this universal iOS entry. The previous black `AppIcon.png` is preserved. `IconPreview.png` shows approximate rounded masks at 256, 120, 80, 60 and 40 pixels; the shipped asset remains square.
+- `BirthdaySpy-FrontCream.png`: ivory piping across the peach cake front; selected app icon.
+- `OriginalCake.png`: preserved previous app icon.
+- `IconPreview.png`: 512-pixel preview of the selected icon.
 
-## Generation prompt
+The asset catalog still references `AppIconBirthday.png`, resized to 1024 × 1024, opaque PNG. The operating system applies the rounded icon mask.
 
-Use case: logo-brand
-Asset type: iPhone and iPad app icon for Happy Birthday Tracker, square 1024x1024
-Primary request: Original polished friendly birthday app icon, no text. A single charming stylized birthday cake with one prominent lit candle centered on a rich soft lavender background. Cream ivory frosting with three broad rounded scallops, peach coral cake body, subtle lavender base. Candle coral with a warm golden flame. Large simple memorable silhouette, gentle dimensional clay-like illustration, restrained soft shading, crisp smooth edges. Cake occupies about 65% width, composition balanced with ample safe margins. Two tiny simple golden sparkle accents can reinforce celebration without clutter. Match a calm native app with lavender and peach soft glow palette. Background must fill square edge to edge, opaque, no rounded outer corners or borders; operating system applies icon mask. No lettering, numbers, logos, watermark, calendar grids, fine decorations, photography, mockup, or surrounding device. Readable at 40 pixels.
+## Front cream prompt
+
+Use case: precise-object-edit. Edit the supplied current app icon into a polished square iOS app icon. Preserve lavender full bleed background, peach coral cake, ivory frosting, lavender stand, single lit coral candle and two golden sparkles, soft dimensional clay rendering. Change front of cake: replace the three cream dots with exact text "Birthday Spy" in two centered lines, Birthday above Spy. Letters must be actual thick raised ivory whipped cream piped onto peach cake surface, rounded connected piping with realistic frosting ridges and soft shadows, not flat typography or floating label. Make cake front tall enough and letters large and perfectly legible. Keep candle and existing aesthetic. Entire square opaque, no outer border or rounded corners, no additional text or watermark. Deliver one square icon.

@@ -86,6 +86,7 @@ enum AppLocalization {
         "Backup": "Резервна копія",
         "OK": "ОК",
         "Preparing backup…": "Підготовка резервної копії…",
+        "Last export: {0}": "Останній експорт: {0}",
         "Export Backup": "Експортувати резервну копію",
         "Import Backup": "Імпортувати резервну копію",
         "Backup & Restore": "Резервне копіювання та відновлення",
@@ -266,6 +267,7 @@ enum AppLocalization {
         "Ukrainian": "Українська",
         "Family": "Родина",
         "Friends": "Друзі",
+        "See the date of your last successful export under Export Backup in Settings. Look for the new Birthday Spy cake icon on your Home Screen.": "У налаштуваннях під кнопкою експорту резервної копії тепер видно дату останнього успішного експорту. На початковому екрані шукайте нову іконку з тортом і написом Birthday Spy.",
         "Choose English or Ukrainian in Settings. English is the default. Menus, dates, and reminders use your chosen language; your names and notes stay unchanged.": "Обирайте англійську або українську в налаштуваннях. Стандартна мова — англійська. Меню, дати та нагадування використовують обрану мову; ваші імена та нотатки залишаються без змін.",
     ]
 }

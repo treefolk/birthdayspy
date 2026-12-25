@@ -65,6 +65,7 @@ final class BirthdayFlowTests: XCTestCase {
         XCTAssertTrue(row.label.contains("Родина"))
         app.buttons["openVersionHistory"].tap()
         XCTAssertTrue(app.navigationBars["Що нового"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["versionDescription-1.11"].label.contains("експорту"))
         XCTAssertTrue(app.staticTexts["versionDescription-1.10"].label.contains("Обирайте"))
         app.buttons["closeVersionHistory"].tap()
         app.buttons["openSettings"].tap()

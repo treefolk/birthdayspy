@@ -104,7 +104,9 @@ final class LocalizationTests: XCTestCase {
         UserDefaults.standard.set("en", forKey: AppLanguage.storageKey)
         XCTAssertEqual(ReminderConfiguration.presets.first?.0, "On the day")
         XCTAssertEqual(BirthdayListView.addBirthdayTitle, "+ Add birthday")
-        XCTAssertTrue(VersionHistory.entries.first!.description.hasPrefix("Choose English"))
+        let entries = VersionHistory.entries
+        XCTAssertTrue(entries.first { $0.version == "1.11" }?.description.contains("last successful export") == true)
+        XCTAssertTrue(entries.first { $0.version == "1.10" }?.description.hasPrefix("Choose English") == true)
     }
 
     func testLanguageDoesNotTranslateBackupPayloads() throws {

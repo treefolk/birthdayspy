@@ -9,7 +9,17 @@ enum SettingsPresentation {
     static func usesFullScreen(for idiom: UIUserInterfaceIdiom) -> Bool { idiom == .pad }
 }
 
+enum BackupExportHistory {
+    static let key = "lastSuccessfulBackupExport"
+
+    static func record(_ result: Result<URL, Error>, at date: Date = .now, in defaults: UserDefaults = .standard) {
+        guard case .success = result else { return }
+        defaults.set(date.timeIntervalSince1970, forKey: key)
+    }
+}
+
 struct SettingsView: View {
+    @AppStorage(BackupExportHistory.key) private var lastExport: Double?
     @AppStorage(AppLanguage.storageKey) private var appLanguage = AppLanguage.english.rawValue
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -137,6 +147,7 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("Done")) { dismiss() } } }
             .fileExporter(isPresented: $showingExport, document: exportDocument, contentType: .json, defaultFilename: L("BirthdaySpy Backup")) { result in
+                BackupExportHistory.record(result)
                 if case .failure(let error) = result { backupMessage = error.localizedDescription }
             }
             .fileImporter(isPresented: $showingImport, allowedContentTypes: [.json]) { result in
@@ -170,7 +181,7 @@ struct SettingsView: View {
     private var backupSection: some View {
         Section {
             if backupBusy { ProgressView(L("Preparing backup…")) }
-            Button(L("Export Backup"), systemImage: "square.and.arrow.up") {
+            Button {
                 backupBusy = true
                 Task { @MainActor in
                     defer { backupBusy = false }
@@ -180,6 +191,19 @@ struct SettingsView: View {
                         exportDocument = BackupDocument(data: data)
                         showingExport = true
                     } catch { backupMessage = error.localizedDescription }
+                }
+            } label: {
+                Label {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(L("Export Backup"))
+                        if let lastExport {
+                            let date = Date(timeIntervalSince1970: lastExport)
+                            Text(L("Last export: {0}", date.formatted(.dateTime.day().month().year().locale(AppLanguage.current.locale))))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                } icon: {
+                    Image(systemName: "square.and.arrow.up")
                 }
             }.disabled(backupBusy).accessibilityIdentifier("exportBackup")
             Button(L("Import Backup"), systemImage: "square.and.arrow.down") { showingImport = true }

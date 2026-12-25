@@ -9,6 +9,7 @@ struct VersionHistoryEntry: Identifiable {
 /// Add a new entry at the top whenever the app version changes. Keep all older entries.
 enum VersionHistory {
     static var entries: [VersionHistoryEntry] { [
+        .init(version: "1.11", description: L("See the date of your last successful export under Export Backup in Settings. Look for the new Birthday Spy cake icon on your Home Screen.")),
         .init(version: "1.10", description: L("Choose English or Ukrainian in Settings. English is the default. Menus, dates, and reminders use your chosen language; your names and notes stay unchanged.")),
         .init(version: "1.9", description: L("Set custom reminder days and times for any group. Personal reminders take priority over group reminders, and group reminders take priority over global defaults. Group schedules are included in backups.")),
         .init(version: "1.8", description: L("Organize birthdays with Family, Friends, or your own custom groups. Choose a group when adding or editing a birthday, filter the list by group, and preserve groups in backups.")),
