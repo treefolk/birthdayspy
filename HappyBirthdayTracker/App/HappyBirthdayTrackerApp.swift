@@ -3,6 +3,15 @@ import SwiftData
 
 @main
 struct HappyBirthdayTrackerApp: App {
+    @AppStorage(AppLanguage.storageKey) private var appLanguage = AppLanguage.english.rawValue
+
+    init() {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--ui-testing") && !ProcessInfo.processInfo.arguments.contains("--preserve-language") {
+            UserDefaults.standard.removeObject(forKey: AppLanguage.storageKey)
+        }
+        #endif
+    }
     @State private var container: ModelContainer?
     @State private var coordinator: ReminderCoordinator?
     @State private var backgroundSettings: BackgroundSettings?
@@ -17,15 +26,16 @@ struct HappyBirthdayTrackerApp: App {
                         .environment(backgroundSettings)
                 } else if let startupError {
                     ContentUnavailableView {
-                        Label("Couldn’t open birthdays", systemImage: "exclamationmark.triangle")
+                        Label(L("Couldn’t open birthdays"), systemImage: "exclamationmark.triangle")
                     } description: {
-                        Text("Your stored data has not been erased. \(startupError)")
-                    } actions: { Button("Try Again", action: openStore) }
+                        Text(L("Your stored data has not been erased. {0}", String(describing: startupError)))
+                    } actions: { Button(L("Try Again"), action: openStore) }
                 } else {
-                    ProgressView("Opening birthdays…").task { openStore() }
+                    ProgressView(L("Opening birthdays…")).task { openStore() }
                 }
             }
             .tint(.indigo)
+            .environment(\.locale, (AppLanguage(rawValue: appLanguage) ?? .english).locale)
         }
     }
 

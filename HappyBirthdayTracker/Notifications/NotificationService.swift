@@ -78,8 +78,8 @@ final class SystemNotificationClient: NotificationClient {
     #if DEBUG
     func sendPreview() async throws {
         let content = UNMutableNotificationContent()
-        content.title = "Birthday reminder"
-        content.body = "Anna’s birthday is tomorrow. Turns 42."
+        content.title = L("Birthday reminder")
+        content.body = L("Anna’s birthday is tomorrow. Turns 42.")
         content.sound = .default
         try await submit(UNNotificationRequest(identifier: "debug.birthday-preview", content: content,
                                                    trigger: UNTimeIntervalNotificationTrigger(timeInterval: 10, repeats: false)))

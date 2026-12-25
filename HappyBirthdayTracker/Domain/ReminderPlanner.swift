@@ -24,13 +24,13 @@ struct ReminderConfiguration: Codable, Equatable, Sendable {
 
     static func label(for offset: Int) -> String {
         switch offset {
-        case 0: "On the birthday"
-        case 1: "1 day before"
-        default: "\(offset) days before"
+        case 0: L("On the birthday")
+        case 1: L("1 day before")
+        default: L("{0} days before", String(describing: offset))
         }
     }
 
-    static let presets: [(String, Int)] = [("On the day", 0), ("1 day before", 1)]
+    static var presets: [(String, Int)] { [(L("On the day"), 0), (L("1 day before"), 1)] }
 }
 
 struct PlannedReminder: Equatable, Identifiable, Sendable {
@@ -77,15 +77,15 @@ struct ReminderPlanner {
                     guard let fire = fireDate(birthday: occurrence, offset: offset, configuration: settings), fire > now else { continue }
                     let when: String
                     switch offset {
-                    case 0: when = "today"
-                    case 1: when = "tomorrow"
-                    default: when = "in \(offset) days"
+                    case 0: when = L("today")
+                    case 1: when = L("tomorrow")
+                    default: when = L("in {0} days", String(describing: offset))
                     }
-                    var body = "\(birthday.name)’s birthday is \(when)."
-                    if let birthYear = birthday.year { body += " Turns \(occurrenceYear - birthYear)." }
+                    var body = L("{0}’s birthday is {1}.", String(describing: birthday.name), String(describing: when))
+                    if let birthYear = birthday.year { body += L(" Turns {0}.", String(describing: occurrenceYear - birthYear)) }
                     let reminder = PlannedReminder(
                         id: "\(Self.identifierPrefix)\(birthday.id.uuidString).\(occurrenceYear).\(offset)",
-                        birthdayID: birthday.id, fireDate: fire, title: "Birthday reminder", body: body)
+                        birthdayID: birthday.id, fireDate: fire, title: L("Birthday reminder"), body: body)
                     candidateCount += 1
                     nearest.append(reminder)
                     nearest.sort { $0.fireDate == $1.fireDate ? $0.id < $1.id : $0.fireDate < $1.fireDate }

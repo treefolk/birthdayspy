@@ -33,9 +33,9 @@ struct BirthdayOccurrence: Equatable {
 
     var relativeDescription: String {
         switch daysAway {
-        case 0: "Today"
-        case 1: "Tomorrow"
-        default: "In \(daysAway) days"
+        case 0: L("Today")
+        case 1: L("Tomorrow")
+        default: L("In {0} days", String(describing: daysAway))
         }
     }
 }
@@ -44,7 +44,7 @@ struct BirthdayOccurrence: Equatable {
 struct BirthdayCalculator {
     let calendar: Calendar
 
-    init(timeZone: TimeZone = .current, locale: Locale = .current) {
+    init(timeZone: TimeZone = .current, locale: Locale = AppLanguage.current.locale) {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         calendar.locale = locale
@@ -62,19 +62,19 @@ struct BirthdayCalculator {
 
     func validationMessage(for value: BirthdayValue, now: Date) -> String? {
         if value.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return "Enter a name."
+            return L("Enter a name.")
         }
         if (value.hour == nil) != (value.minute == nil) {
-            return "Choose both a birth hour and minute, or leave birth time off."
+            return L("Choose both a birth hour and minute, or leave birth time off.")
         }
-        if let hour = value.hour, !(0...23).contains(hour) { return "Choose a valid birth hour." }
-        if let minute = value.minute, !(0...59).contains(minute) { return "Choose a valid birth minute." }
+        if let hour = value.hour, !(0...23).contains(hour) { return L("Choose a valid birth hour.") }
+        if let minute = value.minute, !(0...59).contains(minute) { return L("Choose a valid birth minute.") }
         // 2000 permits February 29 when no birth year is known.
         guard let birthDate = date(year: value.year ?? 2000, month: value.month, day: value.day) else {
-            return "Choose a valid birthday."
+            return L("Choose a valid birthday.")
         }
         if value.year != nil && birthDate > calendar.startOfDay(for: now) {
-            return "A birth date cannot be in the future."
+            return L("A birth date cannot be in the future.")
         }
         return nil
     }
@@ -146,6 +146,10 @@ struct BirthdayCalculator {
 /// Names are portable across backups; Family and Friends are always available.
 enum BirthdayGroups {
     static let defaults = ["Family", "Friends"]
+
+    static func displayName(_ name: String) -> String {
+        defaults.contains(name) ? L(name) : name
+    }
 
     static func trimmed(_ name: String) -> String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     static func key(_ name: String) -> String {

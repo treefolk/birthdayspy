@@ -3,6 +3,91 @@ import UIKit
 
 final class BirthdayFlowTests: XCTestCase {
     @MainActor
+    func testLanguageSwitchPersistsAndPreservesNamesAndNotes() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing"]
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Birthdays"].waitForExistence(timeout: 15))
+        app.buttons["openSettings"].tap()
+        app.buttons["appLanguagePicker"].tap()
+        app.buttons["Українська"].tap()
+        XCTAssertTrue(app.navigationBars["Налаштування"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Мова"].exists)
+        app.buttons["Готово"].tap()
+        XCTAssertTrue(app.navigationBars["Дні народження"].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launchArguments = ["--ui-testing", "--preserve-language"]
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Дні народження"].waitForExistence(timeout: 15))
+        app.buttons["emptyAddBirthday"].tap()
+        XCTAssertTrue(app.navigationBars["Додати день народження"].waitForExistence(timeout: 5))
+        // Choose the group before editing text so keyboard dismissal cannot consume the menu tap.
+        app.buttons["birthdayGroup"].tap()
+        XCTAssertTrue(app.buttons["Родина"].waitForExistence(timeout: 5))
+        app.buttons["Родина"].tap()
+        let name = app.textFields["birthdayName"]
+        expectation(for: NSPredicate { _, _ in name.isHittable }, evaluatedWith: name)
+        waitForExpectations(timeout: 5)
+        name.tap()
+        name.typeText("Original Name\n")
+        XCTAssertEqual(name.value as? String, "Original Name")
+        let note = app.textViews["birthdayNote"]
+        func revealNote() {
+            let form = app.collectionViews.element(boundBy: app.collectionViews.count - 1)
+            for _ in 0..<6 {
+                if note.exists && note.isHittable && form.frame.insetBy(dx: 0, dy: 50).contains(note.frame) { break }
+                form.swipeUp()
+            }
+            XCTAssertTrue(note.isHittable)
+        }
+        revealNote()
+        note.tap()
+        note.typeText("Original note {0}")
+        XCTAssertEqual(note.value as? String, "Original note {0}")
+        let save = app.buttons["saveBirthday"]
+        var lastSaveFrame = CGRect.null
+        var lastSaveMovement = Date.now
+        // iPad sheets move while the keyboard changes. An early tap can land outside and dismiss the draft.
+        expectation(for: NSPredicate { _, _ in
+            guard save.exists, save.isEnabled else { return false }
+            let frame = save.frame
+            if frame != lastSaveFrame {
+                lastSaveFrame = frame
+                lastSaveMovement = .now
+            }
+            return save.isHittable && Date.now.timeIntervalSince(lastSaveMovement) >= 0.5
+        }, evaluatedWith: save)
+        waitForExpectations(timeout: 5)
+        save.tap()
+        let row = app.buttons["birthdayRow-Original Name"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("Original note {0}"))
+        XCTAssertTrue(row.label.contains("Родина"))
+        app.buttons["openVersionHistory"].tap()
+        XCTAssertTrue(app.navigationBars["Що нового"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["versionDescription-1.10"].label.contains("Обирайте"))
+        app.buttons["closeVersionHistory"].tap()
+        app.buttons["openSettings"].tap()
+        XCTAssertTrue(app.buttons["chooseBackground"].label.contains("Фон"))
+        app.buttons["chooseBackground"].tap()
+        XCTAssertTrue(app.navigationBars["Фон"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["chooseCustomBackground"].label.contains("Додати власне фото"))
+        app.navigationBars["Фон"].buttons["Налаштування"].tap()
+        XCTAssertTrue(app.navigationBars["Налаштування"].waitForExistence(timeout: 5))
+        app.buttons["appLanguagePicker"].tap()
+        app.buttons["English"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.navigationBars["Birthdays"].waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("Family"))
+        XCTAssertTrue(row.label.contains("Original note {0}"))
+        row.tap()
+        XCTAssertEqual(name.value as? String, "Original Name")
+        revealNote()
+        XCTAssertEqual(note.value as? String, "Original note {0}")
+    }
+
+    @MainActor
     func testVersionHistoryOpensShowsNewestFirstAndCloses() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing"]

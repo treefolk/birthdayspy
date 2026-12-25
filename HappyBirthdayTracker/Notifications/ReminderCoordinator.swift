@@ -57,7 +57,7 @@ final class ReminderCoordinator {
                 nextReminder = pending.first?.fireDate
                 isLimited = false
                 scheduledThrough = pending.last?.fireDate
-                errorMessage = "Couldn’t update reminders. Your birthdays are saved. Please retry. \(error.localizedDescription)"
+                errorMessage = L("Couldn’t update reminders. Your birthdays are saved. Please retry. {0}", String(describing: error.localizedDescription))
             }
         }
     }
@@ -75,7 +75,7 @@ final class ReminderCoordinator {
             status = await client.authorizationStatus()
             if status == .notDetermined { _ = try await client.requestPermission() }
             await reconcile()
-        } catch { errorMessage = "Couldn’t request notification access. \(error.localizedDescription)" }
+        } catch { errorMessage = L("Couldn’t request notification access. {0}", String(describing: error.localizedDescription)) }
     }
 
     #if DEBUG
@@ -83,10 +83,10 @@ final class ReminderCoordinator {
         guard !disabled, let system = client as? SystemNotificationClient else { return }
         do {
             status = await client.authorizationStatus()
-            guard canDeliver else { previewMessage = "Enable reminders first."; return }
+            guard canDeliver else { previewMessage = L("Enable reminders first."); return }
             try await system.sendPreview()
-            previewMessage = "Scheduled for 10 seconds from now. Put the app in the background to see the notification."
-        } catch { previewMessage = "Preview failed: \(error.localizedDescription)" }
+            previewMessage = L("Scheduled for 10 seconds from now. Put the app in the background to see the notification.")
+        } catch { previewMessage = L("Preview failed: {0}", String(describing: error.localizedDescription)) }
     }
     #endif
 }

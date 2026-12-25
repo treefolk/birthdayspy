@@ -58,45 +58,45 @@ struct BirthdayBackup: Codable, Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(self)
-        guard data.count <= Self.maximumBytes else { throw BackupError.invalid("Backup exceeds the 100 MB limit.") }
+        guard data.count <= Self.maximumBytes else { throw BackupError.invalid(L("Backup exceeds the 100 MB limit.")) }
         return data
     }
     static func decode(_ data: Data, now: Date = .now) throws -> BirthdayBackup {
-        guard data.count <= maximumBytes else { throw BackupError.invalid("Backup exceeds the 100 MB limit.") }
+        guard data.count <= maximumBytes else { throw BackupError.invalid(L("Backup exceeds the 100 MB limit.")) }
         let backup: BirthdayBackup
         do { backup = try JSONDecoder().decode(Self.self, from: data) }
-        catch { throw BackupError.invalid("Choose a valid BirthdaySpy JSON backup.") }
+        catch { throw BackupError.invalid(L("Choose a valid BirthdaySpy JSON backup.")) }
         try backup.validate(now: now)
         return backup
     }
 
     func validate(now: Date = .now) throws {
         guard format == "HappyBirthdayTracker", (1...6).contains(version) else {
-            throw BackupError.invalid("This backup format or version isn’t supported.")
+            throw BackupError.invalid(L("This backup format or version isn’t supported."))
         }
         guard (groups ?? []).allSatisfy(BirthdayGroups.isValid) else {
-            throw BackupError.invalid("This backup contains an invalid group name.")
+            throw BackupError.invalid(L("This backup contains an invalid group name."))
         }
         var reminderGroups = Set<String>()
         for entry in groupReminders ?? [] {
             guard BirthdayGroups.isValid(entry.name), entry.configuration.isValid,
                   reminderGroups.insert(BirthdayGroups.key(entry.name)).inserted else {
-                throw BackupError.invalid("This backup contains invalid or duplicate group reminders.")
+                throw BackupError.invalid(L("This backup contains invalid or duplicate group reminders."))
             }
         }
         for (index, entry) in birthdays.enumerated() {
             if let group = entry.groupName, !BirthdayGroups.isValid(group) {
-                throw BackupError.invalid("Birthday \(index + 1) contains an invalid group name.")
+                throw BackupError.invalid(L("Birthday {0} contains an invalid group name.", String(describing: index + 1)))
             }
             if let message = BirthdayCalculator().validationMessage(for: entry.value, now: now) {
-                throw BackupError.invalid("Birthday \(index + 1): \(message)")
+                throw BackupError.invalid(L("Birthday {0}: {1}", String(describing: index + 1), String(describing: message)))
             }
             if let reminders = entry.reminderConfiguration,
                !reminders.isValid {
-                throw BackupError.invalid("Birthday \(index + 1) contains invalid custom reminders.")
+                throw BackupError.invalid(L("Birthday {0} contains invalid custom reminders.", String(describing: index + 1)))
             }
             if let photo = entry.photoData, UIImage(data: photo) == nil {
-                throw BackupError.invalid("Birthday \(index + 1) contains an unreadable photo.")
+                throw BackupError.invalid(L("Birthday {0} contains an unreadable photo.", String(describing: index + 1)))
             }
         }
     }

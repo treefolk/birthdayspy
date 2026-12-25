@@ -15,9 +15,9 @@ enum BackgroundChoice: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .custom: "My Photo"
-        case .softGlow: "Soft Glow"
-        case .psytrance: "Psytrance"
+        case .custom: L("My Photo")
+        case .softGlow: L("Soft Glow")
+        case .psytrance: L("Psytrance")
         }
     }
 
@@ -102,6 +102,7 @@ final class BackgroundSettings {
 }
 
 struct BackgroundArtwork: View {
+    @AppStorage(AppLanguage.storageKey) private var appLanguage = AppLanguage.english.rawValue
     let choice: BackgroundChoice
     var customImageData: Data? = nil
     @Environment(\.colorScheme) private var colorScheme
@@ -149,6 +150,7 @@ struct BackgroundArtwork: View {
 }
 
 private struct BirthdayBackground: View {
+    @AppStorage(AppLanguage.storageKey) private var appLanguage = AppLanguage.english.rawValue
     var subdued = false
     @Environment(BackgroundSettings.self) private var settings
     @Environment(\.colorScheme) private var colorScheme

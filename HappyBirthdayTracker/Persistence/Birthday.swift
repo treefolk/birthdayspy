@@ -100,7 +100,7 @@ enum BirthdayGroupStore {
 
     static func setReminders(_ configuration: ReminderConfiguration?, for name: String, context: ModelContext) throws {
         guard BirthdayGroups.isValid(name), configuration?.isValid != false else {
-            throw BackupError.invalid("Choose a valid group and reminder settings.")
+            throw BackupError.invalid(L("Choose a valid group and reminder settings."))
         }
         let groups = try context.fetch(FetchDescriptor<BirthdayCategory>())
         if let group = groups.first(where: { $0.key == BirthdayGroups.key(name) }) {
@@ -123,7 +123,7 @@ enum BirthdayGroupStore {
         let stored = try context.fetch(FetchDescriptor<BirthdayCategory>())
         var keys = Set(BirthdayGroups.defaults.map(BirthdayGroups.key) + stored.map(\.key))
         for name in names {
-            guard BirthdayGroups.isValid(name) else { throw BackupError.invalid("Enter a group name of 1–60 characters on one line.") }
+            guard BirthdayGroups.isValid(name) else { throw BackupError.invalid(L("Enter a group name of 1–60 characters on one line.")) }
             if keys.insert(BirthdayGroups.key(name)).inserted { context.insert(BirthdayCategory(name: name)) }
         }
     }

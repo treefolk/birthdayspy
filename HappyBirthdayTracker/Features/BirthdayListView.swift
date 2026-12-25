@@ -10,8 +10,9 @@ private struct BirthdayMonthGroup: Identifiable {
 }
 
 struct BirthdayListView: View {
-    static let addBirthdayTitle = "+ Add birthday"
-    static let editBirthdayTitle = "Edit birthday"
+    @AppStorage(AppLanguage.storageKey) private var appLanguage = AppLanguage.english.rawValue
+    static var addBirthdayTitle: String { L("+ Add birthday") }
+    static var editBirthdayTitle: String { L("Edit birthday") }
     @Query private var birthdays: [Birthday]
     @Query private var groups: [BirthdayCategory]
     @State private var selectedGroup: String?
@@ -61,23 +62,23 @@ struct BirthdayListView: View {
                         HStack(spacing: 12) {
                             Image(systemName: "bell.badge").foregroundStyle(Color.accentColor)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Get birthday reminders").font(.subheadline.weight(.semibold))
-                                Text(coordinator.status == .denied ? "Allow them in iOS Settings." : "Never miss a celebration.")
+                                Text(L("Get birthday reminders")).font(.subheadline.weight(.semibold))
+                                Text(coordinator.status == .denied ? L("Allow them in iOS Settings.") : L("Never miss a celebration."))
                                     .font(.footnote).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Button(coordinator.status == .denied ? "Settings" : "Enable") {
+                            Button(coordinator.status == .denied ? L("Settings") : L("Enable")) {
                                 if coordinator.status == .denied { showingSettings = true }
                                 else { Task { await coordinator.enableReminders() } }
                             }.buttonStyle(.borderedProminent)
                             Button { withAnimation { reminderPromptDismissed = true } } label: {
                                 Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                            }.buttonStyle(.plain).accessibilityLabel("Dismiss reminder prompt")
+                            }.buttonStyle(.plain).accessibilityLabel(L("Dismiss reminder prompt"))
                         }
                     }
                 }
                 if filteredBirthdays.isEmpty {
-                    Text("No birthdays in this group").foregroundStyle(.secondary)
+                    Text(L("No birthdays in this group")).foregroundStyle(.secondary)
                         .accessibilityIdentifier("emptyBirthdayGroup")
                 }
                 ForEach(groupedBirthdays) { group in
@@ -115,27 +116,27 @@ struct BirthdayListView: View {
         NavigationStack {
             mainContent
             .softBirthdayBackground(subdued: true)
-            .navigationTitle("Birthdays")
+            .navigationTitle(L("Birthdays"))
             .toolbar {
                 ToolbarItemGroup(placement: .topBarLeading) {
-                    Button("Settings", systemImage: "gearshape") { showingSettings = true }
+                    Button(L("Settings"), systemImage: "gearshape") { showingSettings = true }
                         .accessibilityIdentifier("openSettings")
-                    Button("Version history", systemImage: "questionmark.circle") { showingVersionHistory = true }
+                    Button(L("Version history"), systemImage: "questionmark.circle") { showingVersionHistory = true }
                         .accessibilityIdentifier("openVersionHistory")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Picker("Group", selection: $selectedGroup) {
-                            Text("All groups").tag(String?.none)
-                            Text("No group").tag(Optional(""))
-                            ForEach(availableGroups, id: \.self) { Text($0).tag(Optional($0)) }
+                        Picker(L("Group"), selection: $selectedGroup) {
+                            Text(L("All groups")).tag(String?.none)
+                            Text(L("No group")).tag(Optional(""))
+                            ForEach(availableGroups, id: \.self) { Text(BirthdayGroups.displayName($0)).tag(Optional($0)) }
                         }
                     } label: {
-                        Label(selectedGroup.map { $0.isEmpty ? "No group" : $0 } ?? "All groups",
+                        Label(selectedGroup.map { $0.isEmpty ? L("No group") : BirthdayGroups.displayName($0) } ?? L("All groups"),
                               systemImage: selectedGroup == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
                     }
-                    .accessibilityLabel("Filter groups")
-                    .accessibilityValue(selectedGroup.map { $0.isEmpty ? "No group" : $0 } ?? "All groups")
+                    .accessibilityLabel(L("Filter groups"))
+                    .accessibilityValue(selectedGroup.map { $0.isEmpty ? L("No group") : BirthdayGroups.displayName($0) } ?? L("All groups"))
                     .accessibilityIdentifier("filterBirthdayGroups")
                 }
                 ToolbarItem(placement: .primaryAction) {
@@ -154,7 +155,7 @@ struct BirthdayListView: View {
             .sheet(isPresented: $showingVersionHistory) { VersionHistoryView() }
             .safeAreaInset(edge: .bottom) {
                 if coordinator.errorMessage != nil {
-                    Button("Reminders need attention", systemImage: "exclamationmark.triangle") { showingSettings = true }
+                    Button(L("Reminders need attention"), systemImage: "exclamationmark.triangle") { showingSettings = true }
                         .font(.footnote).padding().frame(maxWidth: .infinity).background(.regularMaterial)
                 }
             }
@@ -175,6 +176,7 @@ struct BirthdayListView: View {
 }
 
 private struct BirthdayRow: View {
+    @AppStorage(AppLanguage.storageKey) private var appLanguage = AppLanguage.english.rawValue
     let value: BirthdayValue
     let photoData: Data?
     let referenceDate: Date
@@ -189,20 +191,20 @@ private struct BirthdayRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(value.name).font(.headline).foregroundStyle(.primary)
                 if let group = value.groupName {
-                    Text(group).font(.caption).foregroundStyle(.secondary)
+                    Text(BirthdayGroups.displayName(group)).font(.caption).foregroundStyle(.secondary)
                 }
                 Text(calculator.birthdayDescription(for: value, abbreviated: true)).font(.subheadline).foregroundStyle(.primary)
                 if let time = calculator.birthTimeDescription(for: value) {
-                    Text("Born at \(time)").font(.caption).foregroundStyle(.secondary)
+                    Text(L("Born at {0}", String(describing: time))).font(.caption).foregroundStyle(.secondary)
                 }
                 if let reminders = value.reminderConfiguration {
-                    Label(reminders.offsets.isEmpty ? "Reminders off" : "Custom reminders",
+                    Label(reminders.offsets.isEmpty ? L("Reminders off") : L("Custom reminders"),
                           systemImage: reminders.offsets.isEmpty ? "bell.slash" : "bell")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 if value.reminderConfiguration == nil, let groupReminders {
-                    Label(groupReminders.offsets.isEmpty ? "Group reminders off" : "Group reminders",
+                    Label(groupReminders.offsets.isEmpty ? L("Group reminders off") : L("Group reminders"),
                           systemImage: groupReminders.offsets.isEmpty ? "bell.slash" : "bell")
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -235,11 +237,12 @@ private struct BirthdayRow: View {
     }
 
     @ViewBuilder private func age(_ occurrence: BirthdayOccurrence?) -> some View {
-        if let age = occurrence?.turningAge { Text("Turning \(age)").foregroundStyle(.primary) }
+        if let age = occurrence?.turningAge { Text(L("Turning {0}", String(describing: age))).foregroundStyle(.primary) }
     }
 }
 
 private struct BirthdayPhotoThumbnail: View {
+    @AppStorage(AppLanguage.storageKey) private var appLanguage = AppLanguage.english.rawValue
     let data: Data?
     let name: String
 
@@ -260,11 +263,12 @@ private struct BirthdayPhotoThumbnail: View {
         }
         .frame(width: 52, height: 52)
         .clipShape(.rect(cornerRadius: 12))
-        .accessibilityLabel("Photo of \(name)")
+        .accessibilityLabel(L("Photo of {0}", String(describing: name)))
     }
 }
 
 private struct BirthdayEmptyState: View {
+    @AppStorage(AppLanguage.storageKey) private var appLanguage = AppLanguage.english.rawValue
     let addBirthday: () -> Void
 
     var body: some View {
@@ -273,14 +277,14 @@ private struct BirthdayEmptyState: View {
                 .font(.system(size: 42))
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            Text("A little reminder, a lot of joy")
+            Text(L("A little reminder, a lot of joy"))
                 .font(.title2.bold())
                 .multilineTextAlignment(.center)
-            Text("Keep birthdays in one place and make time to celebrate your favorite people.")
+            Text(L("Keep birthdays in one place and make time to celebrate your favorite people."))
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-            Button("Add Birthday", action: addBirthday)
+            Button(L("Add Birthday"), action: addBirthday)
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("emptyAddBirthday")
         }
